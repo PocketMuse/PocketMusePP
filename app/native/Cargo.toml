@@ -1,0 +1,13 @@
+[package]
+name = "pocketmuse"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21.1"
+llm = { path = "../../external/to-mnn-rust/crates/llm" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
