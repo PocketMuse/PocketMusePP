@@ -30,15 +30,17 @@ internal fun ModelDto.selectCheckpoint(): CatalogCheckpoint? {
     val versionId = version.id?.takeIf { it > 0 } ?: return null
     val versionName = version.name?.takeIf { it.isNotBlank() } ?: return null
 
-    val thumbnailUrl = version.images.orEmpty().firstNotNullOfOrNull { image ->
-        image.url?.takeIf { image.type == "image" && it.isHttpsUrl() }
-    }
+    val thumbnailUrl = version.images.orEmpty().thumbnailUrl()
     return version.files.orEmpty().mapNotNull { file ->
         file.toCandidate(modelId, modelName, versionId, versionName, thumbnailUrl)
             ?.let { candidate -> file to candidate }
     }.minWithOrNull(
         compareBy({ it.first.metadata?.fp != "fp16" }, { !it.first.primary }, { it.second.fileId })
     )?.second
+}
+
+internal fun List<ImageDto>.thumbnailUrl() = firstNotNullOfOrNull { image ->
+    image.url?.takeIf { image.type == "image" && it.isHttpsUrl() }
 }
 
 private fun FileDto.toCandidate(

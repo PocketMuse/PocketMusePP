@@ -65,6 +65,10 @@ Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인
 
 Library 탭은 **텍스트 모델**과 **이미지 모델**을 나누어 보여줍니다. 앱에 포함된 Qwen3.5 0.8B와 DreamShaper 8에는 `default`가 표시됩니다. 추가 이미지 모델이 없으면 **이미지 모델 둘러보기**로 Image 탭을 열 수 있습니다. 진행 중이거나 중단된 작업은 **설치 작업**에서 관리합니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다.
 
+Text와 Library에서 Qwen 모델 이름 왼쪽에 로고가 표시됩니다. 이미지 모델은 설치 작업과 설치된 모델 목록에 Civitai 미리보기를 표시합니다. 새 모델을 설치할 때 미리보기도 기기에 저장하므로 오프라인에서 볼 수 있습니다. 이전에 받은 모델은 온라인에서 Library를 열면 해당 버전의 미리보기를 찾아 저장합니다. 미리보기가 없거나 불러올 수 없으면 기본 이미지 아이콘을 표시하며 모델 설치는 계속됩니다.
+
+내장 DreamShaper 8에는 [Civitai의 드래곤본 이미지](https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/71c81ddf-d8c3-46b4-843d-9f8f20a9254a/anim=false,width=800,optimized=true/26072291-4161553119-black%20dragonborn,%20solo,%20red%20eyes,%20male,%20upper%20body,%20male%20focus,%20horns,%20cape,%20armor,%20glowing,%20glowing%20eyes_,%20volumetrics%20dtx,%20%28fi.jpeg)를 기본 썸네일로 포함해 첫 실행부터 오프라인에서도 표시합니다.
+
 **Civitai 연결**을 누르면 브라우저에서 인증합니다. 로그인 후 계정 메뉴에서 사용자명을 확인하고 연결을 해제할 수 있습니다. 앱은 모델 다운로드 권한(`ModelsRead`)을 요청하고 Android Keystore 키로 세션을 암호화합니다. Civitai가 갱신 토큰을 발급하면 세션을 갱신하고, 액세스 토큰만 발급하면 만료 시 다시 연결합니다.
 
 ### 다운로드와 변환

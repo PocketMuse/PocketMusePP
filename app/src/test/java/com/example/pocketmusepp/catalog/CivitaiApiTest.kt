@@ -14,6 +14,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CivitaiApiTest {
+    @Test fun restoresOnlySafeArtworkForTheInstalledVersionAndFile() = runTest {
+        val api = api { chain ->
+            assertEquals("/api/v1/model-versions/22", chain.request().url.encodedPath)
+            assertNull(chain.request().header("Authorization"))
+            chain.response(200, """{"id":22,"files":[{"id":33}],"images":[
+                {"type":"image","nsfwLevel":16,"url":"https://example.test/other"},
+                {"type":"image","nsfwLevel":1,"url":"https://example.test/safe"}]}""")
+        }
+        assertEquals("https://example.test/safe", api.thumbnail(22, 33))
+        assertNull(api.thumbnail(22, 34))
+    }
+
     @Test
     fun sendsPublicFiltersAndParsesVersionFileAndImageMetadata() = runTest {
         val api = api { chain ->

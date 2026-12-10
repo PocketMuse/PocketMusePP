@@ -12,7 +12,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pocketmusepp.Accent
 import com.example.pocketmusepp.Ink
@@ -41,8 +40,9 @@ internal fun TextModelRow(state: TextModelState, canRemove: Boolean, download: (
     }
     ListItem(
         modifier = Modifier.clip(RoundedCornerShape(12.dp)),
-        headlineContent = { Text(TextModel.TwoB.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(TextModel.TwoB.label) },
+        leadingContent = { QwenThumbnail() },
+        supportingContent = { Text(subtitle) },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.installed || stage == TextStage.Paused || stage == TextStage.Failed) {

@@ -18,7 +18,7 @@ internal data class InstallRequest(
     val modelId: Long, val modelVersionId: Long, val fileId: Long,
     val modelName: String, val versionName: String, val estimatedBytes: Long,
     val sha256: String?, val iterations: Int = 10, val lcm: Boolean = true,
-    val keepSource: Boolean = false
+    val keepSource: Boolean = false, val thumbnailUrl: String? = null
 ) {
     init {
         require(modelId > 0 && modelVersionId > 0 && fileId > 0 && iterations in iterationChoices)
@@ -60,7 +60,8 @@ internal data class ModelInstall(
     val sourceBytes: Long? = null,
     val outputFiles: String? = null,
     val cleanupPending: Boolean = false,
-    val error: DownloadError? = null
+    val error: DownloadError? = null,
+    @ColumnInfo(defaultValue = "0") val hasThumbnail: Boolean = false
 )
 
 @Dao
@@ -73,6 +74,12 @@ internal interface InstallDao {
 
     @Query("SELECT * FROM installs WHERE stage NOT IN ('Failed','Cancelled','Ready') OR cleanupPending ORDER BY id")
     fun unfinished(): List<ModelInstall>
+
+    @Query("SELECT * FROM installs WHERE stage = 'Ready' AND NOT cleanupPending AND NOT hasThumbnail")
+    fun withoutThumbnail(): List<ModelInstall>
+
+    @Query("UPDATE installs SET thumbnailUrl = :url, hasThumbnail = 1 WHERE id = :id AND stage = 'Ready'")
+    fun markThumbnailSaved(id: Long, url: String)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun insert(item: ModelInstall): Long
@@ -94,7 +101,7 @@ internal interface InstallDao {
     }
 }
 
-@Database(entities = [ModelInstall::class], version = 1)
+@Database(entities = [ModelInstall::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 internal abstract class InstallDatabase : RoomDatabase() {
     abstract fun installs(): InstallDao
 }

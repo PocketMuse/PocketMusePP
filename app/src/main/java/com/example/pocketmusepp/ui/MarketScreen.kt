@@ -1,6 +1,7 @@
 package com.example.pocketmusepp.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +49,7 @@ import com.example.pocketmusepp.download.BundledDreamShaper
 import com.example.pocketmusepp.download.ModelInstall
 import com.example.pocketmusepp.download.Stage
 import com.example.pocketmusepp.download.progressText
+import com.example.pocketmusepp.download.thumbnailFile
 import kotlinx.coroutines.flow.drop
 
 private enum class MarketCategory(@get:StringRes val label: Int) {
@@ -76,7 +79,8 @@ internal fun MarketScreen(
     onDownloadText: () -> Unit,
     onPauseText: () -> Unit,
     onRemoveText: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    restoreThumbnails: suspend () -> Unit = {}
 ) {
     var category by rememberSaveable { mutableStateOf(MarketCategory.Image) }
     val twoB: @Composable () -> Unit = {
@@ -84,13 +88,18 @@ internal fun MarketScreen(
     }
     val galleryState = rememberLazyGridState()
     val catalog by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    fun thumbnail(item: ModelInstall): String? {
+        if (item.hasThumbnail) return item.thumbnailFile(context).absolutePath
+        return item.request.thumbnailUrl ?: catalog.models.firstOrNull {
+            it.modelVersionId == item.request.modelVersionId && it.fileId == item.request.fileId
+        }?.thumbnailUrl
+    }
     val canSubmit = authState is AuthState.Connected || authState is AuthState.Disconnected ||
         authState == AuthState.ReauthenticationRequired || authState == AuthState.Error(AuthOperation.Login)
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     installs.firstOrNull { it.id == detailId }?.let { item ->
-        val thumbnail = catalog.models.firstOrNull { it.modelVersionId == item.request.modelVersionId &&
-            it.fileId == item.request.fileId }?.thumbnailUrl
-        InstallDetailsSheet(item, thumbnail, canSubmit || item.sourceHash != null,
+        InstallDetailsSheet(item, thumbnail(item), canSubmit || item.sourceHash != null,
             onClose = { detailId = null },
             onCancel = { onCancel(item.id) }, onRetry = { detailId = null; onRetry(item) })
     }
@@ -127,8 +136,12 @@ internal fun MarketScreen(
                     item(key = TextModel.TwoB.id) { twoB() }
                 }
             }
-            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, { detailId = it.id }, textModels.stage,
-                twoB, onBrowseImages = { category = MarketCategory.Image })
+            MarketCategory.Library -> {
+                val readyIds = installs.filter { it.stage == Stage.Ready && !it.cleanupPending }.map { it.id }
+                LaunchedEffect(readyIds) { if (readyIds.isNotEmpty()) restoreThumbnails() }
+                ModelLibrary(installs, onBundledDetails, { detailId = it.id }, textModels.stage,
+                    twoB, ::thumbnail, onBrowseImages = { category = MarketCategory.Image })
+            }
             MarketCategory.Image -> {
                 var selected by rememberSaveable { mutableStateOf<Long?>(null) }
                 catalog.models.firstOrNull { it.fileId == selected }?.let { checkpoint ->
@@ -158,20 +171,20 @@ internal fun MarketScreen(
 
 private fun LazyListScope.textModelSection(onBundledDetails: () -> Unit, twoB: (@Composable () -> Unit)?) {
     item { LibraryHeading("텍스트 모델") { SymbolView(Symbol.Chat, Accent) } }
-    item { BundledModelRow(TextModel.Bundled.label, onBundledDetails) }
+    item { BundledModelRow(TextModel.Bundled.label, onBundledDetails) { QwenThumbnail() } }
     if (twoB != null) item(key = TextModel.TwoB.id) { twoB() }
 }
 
 @Composable
-private fun BundledModelRow(name: String, onDetails: () -> Unit) {
+private fun BundledModelRow(name: String, onDetails: () -> Unit, thumbnail: @Composable () -> Unit) {
     ListItem(headlineContent = { Text(name) }, supportingContent = { Text("앱에 포함된 모델") },
-        trailingContent = { DefaultModelBadge() },
+        leadingContent = thumbnail, trailingContent = { DefaultModelBadge() },
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDetails))
 }
 
 @Composable
 private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> Unit, onDetails: (ModelInstall) -> Unit,
-    textStage: TextStage, twoB: @Composable () -> Unit, onBrowseImages: () -> Unit) {
+    textStage: TextStage, twoB: @Composable () -> Unit, thumbnail: (ModelInstall) -> String?, onBrowseImages: () -> Unit) {
     val (installed, jobs) = installs.partition { it.stage == Stage.Ready }
     var showDreamShaper by rememberSaveable { mutableStateOf(false) }
     if (showDreamShaper) AlertDialog(onDismissRequest = { showDreamShaper = false },
@@ -186,15 +199,20 @@ private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> U
                 Icon(painterResource(R.drawable.ic_image), null, Modifier.size(20.dp), tint = Accent)
             }
         }
-        item(key = BundledDreamShaper.ID) { BundledModelRow(BundledDreamShaper.NAME) { showDreamShaper = true } }
-        items(installed, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
+        item(key = BundledDreamShaper.ID) {
+            BundledModelRow(BundledDreamShaper.NAME, { showDreamShaper = true }) {
+                Image(painterResource(R.drawable.dreamshaper_cover), contentDescription = null,
+                    modifier = modelThumbnailModifier, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+            }
+        }
+        items(installed, key = { it.id }) { item -> LibraryInstallRow(item, thumbnail(item)) { onDetails(item) } }
         if (installed.isEmpty()) item {
             TextButton(onClick = onBrowseImages, modifier = Modifier.fillMaxWidth()) { Text("이미지 모델 둘러보기") }
         }
         if (jobs.isNotEmpty() || textStage.isInstallJob) {
             item { LibraryHeading("설치 작업") { SymbolView(Symbol.Download, Accent) } }
             if (textStage.isInstallJob) item(key = TextModel.TwoB.id) { twoB() }
-            items(jobs, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
+            items(jobs, key = { it.id }) { item -> LibraryInstallRow(item, thumbnail(item)) { onDetails(item) } }
         }
     }
 }
@@ -209,10 +227,11 @@ private fun LibraryHeading(title: String, icon: @Composable () -> Unit) {
 }
 
 @Composable
-private fun LibraryInstallRow(item: ModelInstall, onDetails: () -> Unit) {
+private fun LibraryInstallRow(item: ModelInstall, thumbnail: String?, onDetails: () -> Unit) {
     val context = LocalContext.current
     ListItem(headlineContent = { Text(item.request.modelName) },
         supportingContent = { Text("${item.request.versionName} · ${item.progressText(context)}") },
+        leadingContent = { ModelArtwork(thumbnail, modelThumbnailModifier) },
         trailingContent = { InstallBadge(item) },
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDetails))
 }

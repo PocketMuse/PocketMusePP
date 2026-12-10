@@ -101,7 +101,8 @@ internal class InstallRunner(
             }
             stage(Stage.Registering)
             val files = verifiedOutput(output, job)
-            save(item.copy(stage = Stage.Ready, outputFiles = files, cleanupPending = !item.request.keepSource))
+            save(item.copy(stage = Stage.Ready, outputFiles = files, cleanupPending = !item.request.keepSource,
+                hasThumbnail = item.saveThumbnail(app)))
             finishCleanup(dao, item, source)
         } catch (e: DownloadFailure) {
             fail(e.code)

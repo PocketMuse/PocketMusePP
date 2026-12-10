@@ -6,6 +6,7 @@ import com.example.pocketmusepp.PocketMuseApp
 import com.example.pocketmusepp.ImageRuntime
 import com.example.pocketmusepp.AndroidImageEngine
 import com.example.pocketmusepp.ImageSelection
+import com.example.pocketmusepp.catalog.CivitaiApi
 import java.io.File
 import java.io.IOException
 import org.json.JSONException
@@ -60,6 +61,8 @@ internal class ModelInstalls(
     }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), listOf(bundled))
 
     private val runner = InstallRunner(app, dao)
+    private val catalog by lazy { CivitaiApi() }
+    private val thumbnailLock = Mutex()
     private val serial = Mutex()
     private var active: Pair<Long, Job>? = null
 
@@ -68,6 +71,18 @@ internal class ModelInstalls(
     }
 
     fun retry(id: Long) = schedule { dao.retry(id) == 1 }
+
+    suspend fun restoreThumbnails() = withContext(Dispatchers.IO) {
+        thumbnailLock.withLock {
+            for (item in dao.withoutThumbnail()) {
+                if (item.request == BundledDreamShaper.legacyFixture) continue
+                val url = item.request.thumbnailUrl ?: try {
+                    catalog.thumbnail(item.request.modelVersionId, item.request.fileId)
+                } catch (_: IOException) { null }
+                if (url != null && item.saveThumbnail(app, url)) dao.markThumbnailSaved(item.id, url)
+            }
+        }
+    }
 
     fun recover() {
         if (active == null) schedule { dao.unfinished().isNotEmpty() }

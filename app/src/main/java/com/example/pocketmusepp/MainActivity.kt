@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onPauseText = app.textModels::pause, onRemoveText = app.textModels::remove,
                     installs = installs,
+                    restoreThumbnails = app.installs::restoreThumbnails,
                     onInstall = { requestInstall(PendingInstall(it)) },
                     onCancel = app.installs::cancel,
                     onRetry = {

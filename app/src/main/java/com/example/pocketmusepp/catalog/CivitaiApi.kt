@@ -12,6 +12,7 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 internal const val CATALOG_BATCH_SIZE = 8
@@ -30,9 +31,17 @@ internal class CivitaiApi(
         .build()
         .create(CivitaiService::class.java)
 
-    suspend fun models(cursor: String?): ModelsResponse {
+    suspend fun models(cursor: String?): ModelsResponse = fetch { service.models(cursor) }
+
+    suspend fun thumbnail(modelVersionId: Long, fileId: Long): String? {
+        val version = fetch { service.version(modelVersionId) }
+        if (version.id != modelVersionId || version.files.orEmpty().none { it.id == fileId }) return null
+        return version.images.orEmpty().filter { it.nsfwLevel == 1 }.thumbnailUrl()
+    }
+
+    private suspend fun <T> fetch(call: suspend () -> Response<T>): T {
         val response = try {
-            service.models(cursor)
+            call()
         } catch (error: SerializationException) {
             throw IOException("Invalid Civitai models response", error)
         }
@@ -48,6 +57,9 @@ private interface CivitaiService {
             "&sort=Most%20Downloaded&nsfw=false&primaryFileOnly=false"
     )
     suspend fun models(@Query("cursor") cursor: String?): Response<ModelsResponse>
+
+    @GET("api/v1/model-versions/{id}")
+    suspend fun version(@Path("id") id: Long): Response<VersionDto>
 }
 
 @Serializable
@@ -96,4 +108,4 @@ internal data class FileMetadata(val format: String? = null, val size: String? =
 internal data class FileHashes(@SerialName("SHA256") val sha256: String? = null)
 
 @Serializable
-internal data class ImageDto(val url: String? = null, val type: String? = null)
+internal data class ImageDto(val url: String? = null, val type: String? = null, val nsfwLevel: Int? = null)

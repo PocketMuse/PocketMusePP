@@ -51,6 +51,7 @@ android {
         buildConfig = true
     }
     testOptions.unitTests.isIncludeAndroidResources = true
+    sourceSets["test"].resources.srcDir("schemas")
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/modelAssets").get().asFile)
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/chatJni").get().asFile)
     androidResources { noCompress += listOf("mnn", "weight", "txt", "safetensors") }

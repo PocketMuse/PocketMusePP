@@ -63,7 +63,7 @@ internal fun DownloadSheet(
     val bytes = (model.sizeKB * 1024).toLong()
     val defaults = remember(model) {
         InstallRequest(model.modelId, model.modelVersionId, model.fileId, model.modelName, model.versionName,
-            bytes, model.sha256)
+            bytes, model.sha256, thumbnailUrl = model.thumbnailUrl)
     }
     var iterations by rememberSaveable { mutableIntStateOf(defaults.iterations) }
     var lcm by rememberSaveable { mutableStateOf(defaults.lcm) }

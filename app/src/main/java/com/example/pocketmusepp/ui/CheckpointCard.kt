@@ -1,6 +1,7 @@
 package com.example.pocketmusepp.ui
 
 import android.text.format.Formatter
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,6 +17,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
@@ -36,11 +38,19 @@ import com.example.pocketmusepp.download.ModelInstall
 import com.example.pocketmusepp.download.Stage
 import com.example.pocketmusepp.download.progressText
 
+internal val modelThumbnailModifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).testTag("model-thumbnail")
+
+@Composable
+internal fun QwenThumbnail() {
+    Image(painterResource(R.drawable.qwen), contentDescription = null,
+        modifier = modelThumbnailModifier.background(Color.White).padding(8.dp))
+}
+
 @Composable
 internal fun ModelArtwork(url: String?, modifier: Modifier = Modifier) {
     Box(modifier.background(SurfaceRaised), contentAlignment = Alignment.Center) {
         Icon(painterResource(R.drawable.ic_image), null, Modifier.size(28.dp), tint = Muted)
-        AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
+        if (url != null) AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize())
     }
 }
