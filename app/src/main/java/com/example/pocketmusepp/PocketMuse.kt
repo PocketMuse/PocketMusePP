@@ -61,7 +61,7 @@ internal fun PocketMuse(model: ChatViewModel) {
         ModalNavigationDrawer(drawerState = drawer, drawerContent = {
             ModalDrawerSheet(drawerContainerColor = Panel, drawerShape = RoundedCornerShape(0.dp),
                 modifier = Modifier.widthIn(max = 330.dp).fillMaxWidth(.85f)) {
-                History(state, selected, onClose = { scope.launch { drawer.close() } }, onDelete = model.session::delete) { id ->
+                History(state, selected, onClose = { scope.launch { drawer.close() } }, onDelete = model::delete) { id ->
                     model.select(id)
                     tab = Tab.Chat
                     scope.launch { drawer.close() }
@@ -88,8 +88,11 @@ internal fun PocketMuse(model: ChatViewModel) {
                             }
                         }
                         when (tab) {
-                            Tab.Chat -> ChatPane(chat, state, onSend = model::send,
-                                onStop = model.session::stop, onModel = { details = true })
+                            Tab.Chat -> {
+                                val draft by model.draft.collectAsStateWithLifecycle()
+                                ChatPane(chat, state, draft, model::editDraft, onSend = model::send,
+                                    onStop = model.session::stop, onModel = { details = true })
+                            }
                             Tab.Gallery -> Column(Modifier.fillMaxSize().padding(24.dp)) {
                                 Text("Gallery", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))

@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,12 +25,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun ChatPane(chat: Conversation?, state: SessionState, onSend: (String) -> Boolean,
+internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, onDraftChange: (String) -> Unit,
+    onSend: (String) -> Boolean,
     onStop: () -> Unit, onModel: () -> Unit) {
     val busy = state.activeId != null
     val ownsReply = busy && chat?.id == state.activeId
     val canCompose = state.ready && !busy && chat?.id !in state.deleting
-    var draft by rememberSaveable(chat?.id) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -62,7 +61,7 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, onSend: (String)
             Row(Modifier.fillMaxWidth().border(1.dp, Outline, RoundedCornerShape(26.dp))
                 .padding(start = 17.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(value = draft, onValueChange = { draft = it }, enabled = canCompose,
+                BasicTextField(value = draft, onValueChange = onDraftChange, enabled = canCompose,
                     modifier = Modifier.weight(1f).padding(vertical = 8.dp),
                     textStyle = TextStyle(color = TextMain, fontSize = 16.sp, lineHeight = 22.sp),
                     maxLines = 5, cursorBrush = SolidColor(Accent),
@@ -78,7 +77,6 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, onSend: (String)
                     val enabled = canCompose && draft.isNotBlank()
                     SymbolButton(Symbol.Send, "메시지 전송", {
                         if (onSend(draft)) {
-                            draft = ""
                             keyboard?.hide()
                         }
                     }, enabled = enabled, background = if (enabled) Accent else if (busy) SurfaceRaised else Accent.copy(alpha = .65f),

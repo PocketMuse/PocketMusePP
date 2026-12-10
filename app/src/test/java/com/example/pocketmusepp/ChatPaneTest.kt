@@ -40,8 +40,9 @@ class ChatPaneTest {
         val selected = mutableStateOf<Conversation?>(null)
         val state = mutableStateOf(SessionState(listOf(chat), ready = true, activeId = chat.id))
         var stops = 0
+        val draft = mutableStateOf("")
         compose.setContent {
-            ChatPane(selected.value, state.value, { false }, { stops++ }, {})
+            ChatPane(selected.value, state.value, draft.value, { draft.value = it }, { false }, { stops++ }, {})
         }
         compose.onNodeWithText("다른 대화에서 답변을 생성하고 있어요").assertExists()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()

@@ -13,6 +13,30 @@ import org.robolectric.annotation.Config
 class PocketMuseTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun unsentDraftSurvivesTabChangeAndRotation() {
+        compose.onNode(hasSetTextAction()).performTextInput("보낼 내용")
+        compose.onNodeWithText("Market").performClick()
+        compose.onNodeWithText("내 모델").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Chat").performClick()
+        compose.onNode(hasSetTextAction() and hasText("보낼 내용")).assertIsDisplayed()
+    }
+
+    @Test fun switchingConversationsRestoresEachDraft() {
+        compose.runOnIdle {
+            val model = ChatViewModel(compose.activity.application, androidx.lifecycle.SavedStateHandle())
+            model.editDraft("새 대화 초안")
+            model.select("first")
+            model.editDraft("첫 대화 초안")
+            model.select("second")
+            org.junit.Assert.assertEquals("", model.draft.value)
+            model.select("first")
+            org.junit.Assert.assertEquals("첫 대화 초안", model.draft.value)
+            model.select(null)
+            org.junit.Assert.assertEquals("새 대화 초안", model.draft.value)
+        }
+    }
+
     @Test fun initialChatDrawerAndBundledModelAreReachable() {
         compose.onNodeWithText("무엇이든 이야기해 보세요").assertIsDisplayed()
         compose.onNodeWithContentDescription("대화 기록 열기").performClick()

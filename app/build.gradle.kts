@@ -46,13 +46,17 @@ android {
 val modelName = "Qwen3.5-0.8B-MNN"
 val modelFiles = listOf("config.json", "llm_config.json", "llm.mnn", "llm.mnn.weight",
     "tokenizer.txt", "visual.mnn", "visual.mnn.weight")
+val modelDirectory = rootProject.layout.projectDirectory.dir("assets/models/llm/$modelName")
+val validateModel by tasks.registering {
+    val required = modelFiles.map { modelDirectory.file(it).asFile }
+    doLast {
+        required.forEach { require(it.isFile) { "Missing model file: $it" } }
+    }
+}
 val packageModel by tasks.registering(Sync::class) {
-    val model = rootProject.layout.projectDirectory.dir("assets/models/llm/$modelName")
-    val requiredFiles = modelFiles.map { model.file(it).asFile }
-    inputs.files(requiredFiles)
-    from(model) { include(modelFiles) }
+    dependsOn(validateModel)
+    from(modelDirectory) { include(modelFiles) }
     into(layout.buildDirectory.dir("generated/modelAssets/models/$modelName"))
-    doFirst { requiredFiles.forEach { require(it.isFile) { "Missing model file: $it" } } }
 }
 
 val nativePackage = rootProject.layout.projectDirectory.dir("external/to-mnn-rust/artifacts/native/aarch64-linux-android")
@@ -74,6 +78,8 @@ val compileChat by tasks.registering(Exec::class) {
     commandLine("cargo", "+1.100.1", "build", "--locked", "--release", "--target", "aarch64-linux-android")
     inputs.dir("native/src")
     inputs.files("native/Cargo.toml", "native/Cargo.lock")
+    inputs.file(rootProject.file("external/to-mnn-rust/MNN_REVISION"))
+    inputs.file(rootProject.file("external/to-mnn-rust/Cargo.toml"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/llm"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/mnn"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/mnn-sys"))

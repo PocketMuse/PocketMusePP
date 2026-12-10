@@ -6,6 +6,9 @@ import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,7 +18,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.time.TimeSource
 
 internal data class SessionState(
     val chats: List<Conversation> = emptyList(),
@@ -35,9 +37,29 @@ class PocketMuseApp : Application() {
 internal class ChatViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     val session = (app as PocketMuseApp).session
     val selected = saved.getStateFlow<String?>("chat", null)
-    fun select(id: String?) { saved["chat"] = id }
+    val draft = saved.getStateFlow("draft", "")
+    private val inactiveDrafts = mutableMapOf<String?, String>()
+
+    fun editDraft(text: String) { saved["draft"] = text }
+
+    fun select(id: String?) {
+        if (id == selected.value) return
+        if (draft.value.isNotEmpty()) inactiveDrafts[selected.value] = draft.value
+        saved["chat"] = id
+        editDraft(inactiveDrafts.remove(id).orEmpty())
+    }
+
+    fun delete(id: String) = session.delete(id) {
+        inactiveDrafts.remove(id)
+        if (selected.value == id) {
+            editDraft("")
+            select(null)
+        }
+    }
+
     fun send(text: String): Boolean {
         val id = session.send(selected.value, text) ?: return false
+        editDraft("")
         select(id)
         return true
     }
@@ -57,7 +79,10 @@ internal class ChatSession(
         scope.launch {
             val history = withContext(Dispatchers.IO) { store.load() }
             mutable.value = SessionState(history.chats, ready = true,
-                notice = if (history.unreadable > 0) "일부 대화 기록을 열 수 없어요." else null)
+                notice = listOfNotNull(
+                    "일부 대화 기록을 열 수 없어요.".takeIf { history.unreadable > 0 },
+                    "대화를 복원했지만 중단 상태를 저장할 수 없어요.".takeIf { history.unsavedRecoveries > 0 },
+                ).joinToString(" ").ifEmpty { null })
         }
     }
 
@@ -70,7 +95,7 @@ internal class ChatSession(
 
     fun dismissNotice() = mutable.update { it.copy(notice = null) }
 
-    fun delete(id: String) {
+    fun delete(id: String, onDeleted: () -> Unit = {}) {
         val current = state.value
         if (id == current.activeId || id in current.deleting || current.chats.none { it.id == id }) return
         mutable.update { it.copy(deleting = it.deleting + id) }
@@ -78,6 +103,7 @@ internal class ChatSession(
             try {
                 withContext(Dispatchers.IO) { store.delete(id) }
                 mutable.update { state -> state.copy(chats = state.chats.filterNot { it.id == id }) }
+                onDeleted()
             } catch (_: Exception) {
                 mutable.update { it.copy(notice = "대화를 삭제할 수 없어요. 다시 시도해 주세요.") }
             } finally {
@@ -101,21 +127,11 @@ internal class ChatSession(
             try {
                 save(chat)
                 val payload = withContext(Dispatchers.IO) { store.inferencePayload(prompt) }
-                var checkpoint = TimeSource.Monotonic.markNow()
-                var stopped = false
-                generate(payload, stop).collect { event ->
-                    when (event) {
-                        is GenerationEvent.Text -> {
-                            reply = reply.copy(text = reply.text + event.fragment)
-                            chat = chat.withReply(reply)
-                            publish(chat)
-                            if (checkpoint.elapsedNow().inWholeMilliseconds >= 500) {
-                                save(chat)
-                                checkpoint = TimeSource.Monotonic.markNow()
-                            }
-                        }
-                        is GenerationEvent.End -> stopped = event.stopped
-                    }
+                val stopped = streamReply(payload, stop) { fragment ->
+                    reply = reply.copy(text = reply.text + fragment)
+                    chat = chat.withReply(reply)
+                    publish(chat)
+                    chat
                 }
                 reply = reply.copy(status = if (stopped) ReplyStatus.stopped else ReplyStatus.completed)
             } catch (e: Exception) {
@@ -139,6 +155,30 @@ internal class ChatSession(
 
     private fun publish(chat: Conversation) {
         mutable.update { state -> state.copy(chats = listOf(chat) + state.chats.filterNot { it.id == chat.id }) }
+    }
+
+    private suspend fun streamReply(payload: String, stop: AtomicBoolean,
+        append: (String) -> Conversation): Boolean = coroutineScope {
+        val pending = Channel<Conversation>(Channel.CONFLATED)
+        val writer = launch {
+            for (first in pending) {
+                delay(500)
+                save(pending.tryReceive().getOrNull() ?: first)
+            }
+        }
+        var stopped = false
+        try {
+            generate(payload, stop).collect { event ->
+                when (event) {
+                    is GenerationEvent.Text -> pending.trySend(append(event.fragment)).getOrThrow()
+                    is GenerationEvent.End -> stopped = event.stopped
+                }
+            }
+        } finally {
+            // The scope joins even an in-flight file write before the caller saves the terminal state.
+            writer.cancel()
+        }
+        stopped
     }
 
     private suspend fun save(chat: Conversation) = withContext(Dispatchers.IO) { store.save(chat) }

@@ -14,6 +14,7 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 
 internal const val MODEL = "Qwen3.5-0.8B-MNN"
+private val reservedMediaTag = Regex("<(img|audio|video)>")
 
 internal enum class ReplyStatus { generating, completed, stopped, interrupted, failed }
 
@@ -48,12 +49,13 @@ internal fun titleFrom(text: String): String {
 
 internal class ConversationStore(private val root: File) {
     private val deleted = File(root, ".deleted")
-    data class History(val chats: List<Conversation>, val unreadable: Int)
+    data class History(val chats: List<Conversation>, val unreadable: Int, val unsavedRecoveries: Int)
 
     fun load(): History {
         deleted.listFiles().orEmpty().forEach(::purge)
         val chats = mutableListOf<Conversation>()
         var unreadable = 0
+        var unsavedRecoveries = 0
         for (dir in root.listFiles().orEmpty()) {
             val file = File(dir, "conversation.json")
             if (!file.isFile) continue
@@ -64,13 +66,19 @@ internal class ConversationStore(private val root: File) {
                     if (it.status == ReplyStatus.generating) it.copy(status = ReplyStatus.interrupted) else it
                 }
                 val restored = chat.copy(messages = recovered)
-                if (restored != chat) save(restored)
                 chats += restored
+                if (restored != chat) {
+                    try {
+                        save(restored)
+                    } catch (_: IOException) {
+                        unsavedRecoveries++
+                    }
+                }
             } catch (_: Exception) {
                 unreadable++
             }
         }
-        return History(chats.sortedByDescending { it.updatedAt }, unreadable)
+        return History(chats.sortedByDescending { it.updatedAt }, unreadable, unsavedRecoveries)
     }
 
     fun delete(id: String) {
@@ -113,7 +121,9 @@ internal class ConversationStore(private val root: File) {
                 require(file.parentFile == attachments && file.isFile) { "첨부 파일을 열 수 없습니다." }
                 file.path
             }
-            turns.put(JSONObject().put("role", message.role).put("text", message.text)
+            // MNN reserves literal opening media tags for its explicit attachment parts.
+            val text = reservedMediaTag.replace(message.text) { "&lt;${it.groupValues[1]}&gt;" }
+            turns.put(JSONObject().put("role", message.role).put("text", text)
                 .put("images", JSONArray(images)))
         }
         return turns.toString()

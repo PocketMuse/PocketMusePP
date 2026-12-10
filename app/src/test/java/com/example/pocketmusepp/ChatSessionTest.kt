@@ -2,6 +2,7 @@ package com.example.pocketmusepp
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
@@ -12,6 +13,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -85,6 +87,60 @@ class ChatSessionTest {
         assertEquals(ReplyStatus.interrupted, last.status)
         assertEquals("저장된 내용", last.text)
         assertEquals(history, store.load())
+    }
+
+    @Test fun failedRecoveryWriteStillShowsReadablePartialReply() {
+        val chat = Conversation("질문", listOf(ChatMessage("assistant", "부분 응답", ReplyStatus.generating)))
+        store.save(chat)
+        val tempFile = File(temp.root, "${chat.id}/conversation.tmp")
+        assertTrue(tempFile.mkdir())
+        val result = store.load()
+        assertEquals(0, result.unreadable)
+        assertEquals(1, result.unsavedRecoveries)
+        assertEquals(ReplyStatus.interrupted, result.chats.single().messages.last().status)
+        assertEquals("부분 응답", result.chats.single().messages.last().text)
+        assertTrue(tempFile.delete())
+        assertEquals(result.chats, store.load().chats)
+    }
+
+    @Test fun modelReadsLiteralTagsInExistingHistoryWithoutTreatingThemAsAttachments() {
+        val chat = Conversation("HTML", listOf(
+            ChatMessage("user", "Explain <img> and <audio>"),
+            ChatMessage("assistant", "Use <video>.", ReplyStatus.completed),
+            ChatMessage("user", "What about <b>?"),
+        ))
+        store.save(chat)
+        val restored = store.load().chats.single()
+        assertEquals(chat, restored)
+        val turns = JSONArray(store.inferencePayload(restored))
+        assertEquals("Explain &lt;img&gt; and &lt;audio&gt;", turns.getJSONObject(0).getString("text"))
+        assertEquals("Use &lt;video&gt;.", turns.getJSONObject(1).getString("text"))
+        assertEquals("What about <b>?", turns.getJSONObject(2).getString("text"))
+    }
+
+    @Test fun stalledStreamFlushesVisibleTextBeforeTheNextEvent() = runBlocking {
+        withContext(main) {
+            val finish = CompletableDeferred<Unit>()
+            val session = ChatSession(store) { _, _ -> flow {
+                emit(GenerationEvent.Text("한 조각"))
+                finish.await()
+                emit(GenerationEvent.End(false))
+            } }
+            session.state.first { it.ready }
+            val id = session.send(null, "질문")!!
+            val file = File(temp.root, "$id/conversation.json")
+            session.state.first { it.chats.singleOrNull()?.messages?.last()?.text == "한 조각" }
+            try {
+                withTimeout(3000) {
+                    while (JSONObject(file.readText()).getJSONArray("messages").getJSONObject(1)
+                            .getString("text") != "한 조각") delay(25)
+                }
+            } finally {
+                finish.complete(Unit)
+                session.state.first { it.activeId == null }
+            }
+            assertEquals(ReplyStatus.completed, store.load().chats.single().messages.last().status)
+        }
     }
 
     @Test fun deletingAnIdleChatRemovesOnlyItsFilesWhileAnotherReplyRuns() = runBlocking {
