@@ -1,0 +1,175 @@
+package com.example.pocketmusepp.download
+
+import android.system.ErrnoException
+import android.system.OsConstants
+import com.example.pocketmusepp.catalog.FileDto
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Response
+import okhttp3.ResponseBody
+
+internal data class TransferProgress(val bytes: Long, val total: Long?)
+
+internal data class VerifiedCheckpoint(val bytes: Long, val sha256: String)
+
+/** Streams into the supplied partial file. The caller owns cleanup and publication. */
+internal class CivitaiTransfer(
+    client: OkHttpClient = OkHttpClient.Builder().readTimeout(30, TimeUnit.SECONDS).build(),
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 }
+) {
+    private val http = DownloadHttp(client)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun download(
+        model: InstallRequest,
+        token: String,
+        partial: File,
+        progress: suspend (TransferProgress) -> Unit,
+        verifying: suspend (Long) -> Unit
+    ): VerifiedCheckpoint = withContext(Dispatchers.IO) {
+        val file = resolveFile(model, token)
+        val url = file.downloadUrl?.toHttpUrlOrNull()?.takeIf {
+            it.isCivitaiOrigin() && it.encodedPath == "/api/download/models/${model.modelVersionId}" &&
+                it.username.isEmpty() && it.password.isEmpty()
+        } ?: throw DownloadFailure(DownloadError.InvalidMetadata)
+        val pinnedUrl = url.newBuilder().removeAllQueryParameters("token")
+            .setQueryParameter("fileId", model.fileId.toString()).fragment(null).build()
+        val latestHash = file.hashes?.sha256?.checkedHash()
+        val originalHash = model.sha256?.checkedHash()
+        if (latestHash != null && originalHash != null && latestHash != originalHash) {
+            throw DownloadFailure(DownloadError.InvalidMetadata)
+        }
+        val expectedHash = latestHash ?: originalHash
+        val digest = MessageDigest.getInstance("SHA-256")
+        val bytes = http.response(pinnedUrl, token) { response ->
+            val body = response.requireBody()
+            val total = body.contentLength().takeIf { it >= 0 }
+            val directory = checkNotNull(partial.parentFile)
+            if (total == 0L) throw DownloadFailure(DownloadError.InvalidLength)
+            if (directory.usableSpace - OUTPUT_BYTES < (total ?: 1)) throw DownloadFailure(DownloadError.NoSpace)
+            progress(TransferProgress(0, total))
+            var count = 0L
+            var lastUpdate = nowMillis()
+            val buffer = ByteArray(128 * 1024)
+            val input = body.byteStream()
+            val output = fileIo(directory) { FileOutputStream(partial) }
+            try {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = try {
+                        input.read(buffer)
+                    } catch (_: java.net.ProtocolException) {
+                        throw DownloadFailure(DownloadError.InvalidLength)
+                    }
+                    if (read == -1) break
+                    count += read
+                    if (total != null && count > total) throw DownloadFailure(DownloadError.InvalidLength)
+                    fileIo(directory, read.toLong()) { output.write(buffer, 0, read) }
+                    digest.update(buffer, 0, read)
+                    val now = nowMillis()
+                    if (now - lastUpdate >= PROGRESS_INTERVAL_MS) {
+                        progress(TransferProgress(count, total))
+                        lastUpdate = now
+                    }
+                }
+                if (count == 0L || (total != null && count != total)) {
+                    throw DownloadFailure(DownloadError.InvalidLength)
+                }
+                fileIo(directory) { output.fd.sync() }
+            } finally {
+                fileIo(directory) { output.close() }
+            }
+            count
+        }
+        currentCoroutineContext().ensureActive()
+        verifying(bytes)
+        val hash = digest.digest().toHexString()
+        if (expectedHash != null && hash != expectedHash) {
+            throw DownloadFailure(DownloadError.InvalidHash)
+        }
+        if (!fileIo(checkNotNull(partial.parentFile)) { partial.length() == bytes && partial.hasCheckpointHeader() }) {
+            throw DownloadFailure(DownloadError.InvalidCheckpoint)
+        }
+        VerifiedCheckpoint(bytes, hash)
+    }
+
+    private suspend fun resolveFile(model: InstallRequest, token: String): FileDto =
+        http.response("https://civitai.com/api/v1/model-versions/${model.modelVersionId}".toHttpUrl(), token, 30) {
+            val version = try {
+                json.decodeFromString<DownloadVersion>(it.requireBody().readLimited(MAX_METADATA_BYTES).decodeToString())
+            } catch (_: SerializationException) {
+                throw DownloadFailure(DownloadError.InvalidMetadata)
+            }
+            if (version.id != model.modelVersionId || version.modelId != model.modelId) {
+                throw DownloadFailure(DownloadError.InvalidMetadata)
+            }
+            val file = version.files.singleOrNull { it.id == model.fileId }
+                ?: throw DownloadFailure(DownloadError.NotFound)
+            if (file.type != "Model" || file.metadata?.format != "SafeTensor" ||
+                file.name?.endsWith(".safetensors", ignoreCase = true) != true
+            ) throw DownloadFailure(DownloadError.InvalidMetadata)
+            file
+        }
+
+    @Serializable
+    private data class DownloadVersion(val id: Long, val modelId: Long, val files: List<FileDto> = emptyList())
+
+    private companion object {
+        const val MAX_METADATA_BYTES = 2L * 1024 * 1024
+    }
+}
+
+internal fun HttpUrl.isCivitaiOrigin(): Boolean = isHttps && port == 443 && host == "civitai.com"
+internal fun HttpUrl.isSafeHttps(): Boolean = isHttps && port == 443 && username.isEmpty() && password.isEmpty()
+
+internal fun Response.requireBody(): ResponseBody {
+    if (code != 200) throw DownloadFailure(when (code) {
+        401 -> if (request.url.isCivitaiOrigin() && request.header("Authorization") != null)
+            DownloadError.AuthRequired else DownloadError.Forbidden
+        403 -> DownloadError.Forbidden
+        404 -> DownloadError.NotFound
+        429 -> DownloadError.RateLimited
+        206 -> DownloadError.InvalidLength
+        else -> DownloadError.Server
+    })
+    if (header("Content-Encoding")?.equals("identity", ignoreCase = true) == false) {
+        throw DownloadFailure(DownloadError.InvalidLength)
+    }
+    return body ?: throw DownloadFailure(DownloadError.InvalidLength)
+}
+
+private fun ResponseBody.readLimited(limit: Long): ByteArray {
+    val source = source()
+    if (contentLength() > limit || source.request(limit + 1)) throw DownloadFailure(DownloadError.InvalidMetadata)
+    return source.readByteArray()
+}
+
+private val sha256Pattern = Regex("[0-9a-fA-F]{64}")
+
+private fun String.checkedHash(): String {
+    if (!matches(sha256Pattern)) throw DownloadFailure(DownloadError.InvalidMetadata)
+    return lowercase()
+}
+
+internal inline fun <T> fileIo(directory: File, writeBytes: Long = 1, block: () -> T): T = try {
+    block()
+} catch (error: IOException) {
+    val noSpace = (error.cause as? ErrnoException)?.errno == OsConstants.ENOSPC || directory.usableSpace < writeBytes
+    throw DownloadFailure(if (noSpace) DownloadError.NoSpace else DownloadError.FileWrite)
+}
+
+internal const val PROGRESS_INTERVAL_MS = 500L

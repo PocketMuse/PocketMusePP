@@ -1,6 +1,9 @@
 package com.example.pocketmusepp
 
 import android.app.Application
+import androidx.room.Room
+import com.example.pocketmusepp.download.InstallDatabase
+import com.example.pocketmusepp.download.ModelInstalls
 import com.example.pocketmusepp.auth.AppAuthRemote
 import com.example.pocketmusepp.auth.AuthManager
 import com.example.pocketmusepp.auth.KeystoreSessionStore
@@ -11,6 +14,10 @@ import kotlinx.coroutines.SupervisorJob
 import net.openid.appauth.internal.AppAuthLogging
 
 class PocketMuseApp : Application() {
+    internal val installDatabase by lazy {
+        Room.databaseBuilder(this, InstallDatabase::class.java, "model-installs.db").build()
+    }
+    internal val installs by lazy { ModelInstalls(this, installDatabase.installs(), appScope) }
     internal val session by lazy {
         ChatSession(ConversationStore(File(filesDir, "conversations")), ChatEngine(this)::generate)
     }

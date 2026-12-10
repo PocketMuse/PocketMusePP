@@ -1,4 +1,7 @@
+import java.security.MessageDigest
+
 plugins {
+    alias(libs.plugins.ksp)
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
@@ -25,6 +28,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("isolatedInstallTest").isPresent) {
+                applicationIdSuffix = ".installcheck"
+            }
+        }
         release {
             optimization {
                 enable = false
@@ -41,7 +49,44 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/modelAssets").get().asFile)
     sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("generated/chatJni").get().asFile)
-    androidResources { noCompress += listOf("mnn", "weight", "txt") }
+    androidResources { noCompress += listOf("mnn", "weight", "txt", "safetensors") }
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/converterAssets").get().asFile)
+}
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+val lcm = rootProject.file("assets/models/image/lcm-lora-sd15.safetensors")
+val validateConversionAssets by tasks.registering {
+    val expected = mapOf(
+        lcm to "8f90d840e075ff588a58e22c6586e2ae9a6f7922996ee6649a7f01072333afe4",
+        file("src/main/assets/sd15/graph.bin") to "4fdbf2fb1897534c444b292f30712c69b146d52f0ad6300de845e7833789e8e7",
+        file("src/main/assets/sd15/manifest.json") to "feaa91cc80906e54cbc46511a31e0e8984e34585bfd2e2366af6d7fbc7c1fbe5"
+    )
+    inputs.files(expected.keys)
+    val stamp = layout.buildDirectory.file("validated/sd15.sha256")
+    outputs.file(stamp)
+    doLast {
+        expected.forEach { (source, sha) ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            source.inputStream().use { input ->
+                val block = ByteArray(128 * 1024)
+                while (true) {
+                    val count = input.read(block)
+                    if (count < 0) break
+                    digest.update(block, 0, count)
+                }
+            }
+            require(digest.digest().joinToString("") { "%02x".format(it) } == sha) {
+                "Unexpected SHA-256 for $source"
+            }
+        }
+        stamp.get().asFile.writeText(expected.values.joinToString("\n"))
+    }
+}
+val packageConverter by tasks.registering(Sync::class) {
+    dependsOn(validateConversionAssets)
+    from(lcm)
+    into(layout.buildDirectory.dir("generated/converterAssets/sd15"))
 }
 
 val modelName = "Qwen3.5-0.8B-MNN"
@@ -82,6 +127,7 @@ val compileChat by tasks.registering(Exec::class) {
     inputs.file(rootProject.file("external/to-mnn-rust/MNN_REVISION"))
     inputs.file(rootProject.file("external/to-mnn-rust/Cargo.toml"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/llm"))
+    inputs.dir(rootProject.file("external/to-mnn-rust/crates/converter"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/mnn"))
     inputs.dir(rootProject.file("external/to-mnn-rust/crates/mnn-sys"))
     inputs.dir(rootProject.file("external/to-mnn-rust/native"))
@@ -94,9 +140,11 @@ val packageChat by tasks.registering(Sync::class) {
     from(nativePackage) { include("libMNN.so", "libc++_shared.so") }
     into(layout.buildDirectory.dir("generated/chatJni/arm64-v8a"))
 }
-tasks.named("preBuild") { dependsOn(packageModel, packageChat) }
+tasks.named("preBuild") { dependsOn(packageModel, packageChat, packageConverter) }
 
 dependencies {
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.retrofit)

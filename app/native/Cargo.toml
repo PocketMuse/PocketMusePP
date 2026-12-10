@@ -7,6 +7,7 @@ edition = "2024"
 crate-type = ["cdylib"]
 
 [dependencies]
+converter = { path = "../../external/to-mnn-rust/crates/converter" }
 jni = "0.21.1"
 llm = { path = "../../external/to-mnn-rust/crates/llm" }
 serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,9 @@
+SD 1.5 HQQ B128 template (manifest v2)
+Derived from stable-diffusion-v1-5/stable-diffusion-v1-5 with PocketMuse/to-mnn-rust.
+CreativeML Open RAIL-M, see LICENSE-SD15.txt.
+
+Latent Consistency Model LoRA for Stable Diffusion v1.5
+Simian Luo, Yiqin Tan, Suraj Patil, Daniel Gu et al.
+https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/tree/cf2fced511dbe7e26c8d1d397e728fbab875db4b
+CreativeML Open RAIL++-M. The adapter is redistributed unchanged.
+The optional conversion merges the adapter into the selected checkpoint before quantization.
