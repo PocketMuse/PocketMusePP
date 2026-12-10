@@ -4,7 +4,7 @@
     <string name="market_library">Library</string>
     <string name="market_catalog">SD 1.5 Checkpoints</string>
     <string name="market_civitai_title">Civitai 액세스</string>
-    <string name="market_civitai_description">Civitai 계정을 연결하면 여기에서 계정 정보를 확인할 수 있어요.</string>
+    <string name="market_civitai_description">Civitai에 연결하고 다양한 이미지 모델을 다운로드해 보세요.</string>
     <string name="market_civitai_connect">Civitai 연결</string>
     <string name="market_civitai_reconnect">다시 연결</string>
     <string name="market_civitai_restoring">Civitai 연결 상태를 확인하는 중</string>

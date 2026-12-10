@@ -21,6 +21,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -125,7 +127,7 @@ private fun Transcript(chat: Conversation, frame: ImageFrame?, gallery: GalleryS
                     val live = frame.takeIf { message.status == ReplyStatus.generating }
                     if (live != null || message.image != null) ChatImage(message, live, gallery, onImage)
                     val label = when (message.status) {
-                        ReplyStatus.generating -> live?.phase ?: if (message.text.isEmpty()) "답변 준비 중…" else null
+                        ReplyStatus.generating -> if (live == null && message.text.isEmpty()) "답변 준비 중…" else null
                         ReplyStatus.interrupted, ReplyStatus.stopped -> "생성 중단됨"
                         ReplyStatus.failed -> "생성 오류 · " + (message.error ?: "모델을 실행할 수 없어요.")
                         else -> null
@@ -156,7 +158,17 @@ private fun ChatImage(message: ChatMessage, frame: ImageFrame?, gallery: Gallery
                 }
                 val preview = bitmap
                 if (preview != null) Image(preview, "생성 중 미리보기", Modifier.fillMaxSize())
-                else CircularProgressIndicator(Modifier.size(28.dp))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .10f),
+                    .66f to Color.Black.copy(alpha = .12f),
+                    1f to Color.Black.copy(alpha = .74f),
+                )))
+                Row(Modifier.align(Alignment.BottomStart).padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                    Text(frame.phase, color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
             }
             photo != null -> GalleryPhoto(photo, "생성 이미지",
                 Modifier.fillMaxSize().clickable { onImage(photo.id) })
