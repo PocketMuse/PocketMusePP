@@ -26,8 +26,7 @@ class ImageChatUiTest {
         fun imageIds() = runBlocking { app.gallery.state.first().images.map { it.id }.toSet() }
         val before = imageIds()
         val session = app.session
-        compose.onNodeWithText("이미지 · 꺼짐").performClick()
-        compose.onNodeWithText("Q 자동 실행 (실험)").performClick()
+        compose.onNodeWithText("DreamShaper 8").performClick()
         val option = hasTestTag("image-model-${model.engine.modelId}") and hasText(model.name)
         compose.waitUntil(10000) { compose.onAllNodes(option).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(option).performClick()

@@ -102,7 +102,7 @@ internal fun PocketMuse(
                                 ChatPane(chat, readyState, draft, model::editDraft, onSend = model::send,
                                     onStop = model.session::stop, onModel = { details = true },
                                     gallery = gallery, onImage = { viewing = it }, model = textModels.selected) {
-                                    if (BuildConfig.DEBUG) ImageModelPicker(model) { tab = Tab.Market }
+                                    ImageModelPicker(model) { tab = Tab.Market }
                                 }
                             }
                             Tab.Gallery -> GalleryScreen(gallery, model::refreshGallery) { viewing = it }
@@ -234,7 +234,7 @@ internal fun History(state: SessionState, selected: String?, onClose: () -> Unit
 
 @Composable
 private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) {
-    val enabled by model.useHarness.collectAsStateWithLifecycle()
+    val enabled by model.imageGenerationEnabled.collectAsStateWithLifecycle()
     val selected by model.imageModelId.collectAsStateWithLifecycle()
     val models by model.imageModels.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
@@ -254,8 +254,8 @@ private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) 
             LazyColumn {
                 item {
                     Row(Modifier.fillMaxWidth().selectable(enabled, role = Role.Switch,
-                        onClick = { model.enableHarness(!enabled) }), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Q 자동 실행 (실험)", Modifier.weight(1f))
+                        onClick = { model.setImageGenerationEnabled(!enabled) }), verticalAlignment = Alignment.CenterVertically) {
+                        Text("채팅에서 이미지 생성", Modifier.weight(1f))
                         Switch(checked = enabled, onCheckedChange = null)
                     }
                     Text("요청을 잘못 이해해 이미지를 만들거나 직전 그림을 수정할 수 있어요. 완성된 그림은 기기 갤러리에 자동 저장돼요.",

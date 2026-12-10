@@ -61,10 +61,10 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
     }
 
     val imageModels get() = pocketMuse.installs.imageModels
-    val useHarness = saved.getStateFlow("useHarness", false)
+    val imageGenerationEnabled = saved.getStateFlow("imageGenerationEnabled", true)
     val imageModelId = saved.getStateFlow<String?>("imageModel", null)
 
-    fun enableHarness(enabled: Boolean) { saved["useHarness"] = enabled && BuildConfig.DEBUG }
+    fun setImageGenerationEnabled(enabled: Boolean) { saved["imageGenerationEnabled"] = enabled }
     fun chooseImage(id: String) { saved["imageModel"] = id }
 
     val selected = saved.getStateFlow<String?>("chat", null)
@@ -89,7 +89,7 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
     }
 
     fun send(text: String): Boolean {
-        val useQ = BuildConfig.DEBUG && useHarness.value
+        val useQ = imageGenerationEnabled.value
         val image = if (useQ) imageModels.value.selectedImage(imageModelId.value) else null
         val current = textModels.state.value
         if (current.stage == TextStage.Checking) return false
@@ -154,7 +154,7 @@ internal class ChatSession(
 
     fun send(selected: String?, draft: String, useQ: Boolean = false, image: ImageSelection? = null,
         model: TextModel = TextModel.Bundled): String? {
-        require(!useQ || BuildConfig.DEBUG && harness != null)
+        require(!useQ || harness != null)
         val text = draft.trim()
         if (text.isEmpty() || !state.value.ready || cancellation != null || selected in state.value.deleting) return null
         val previous = state.value.chats.find { it.id == selected } ?: Conversation(titleFrom(text))

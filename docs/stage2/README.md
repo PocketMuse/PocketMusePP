@@ -2,7 +2,7 @@
 
 2026-12-10 · 앱 기준 `5dfde7c` · to-mnn-rust `b482f7a` · MNN `cda4a6f441b8ed58cc5c6f389359e5851e9d6322`
 
-기본 채팅은 기존 스트리밍을 유지한다. 자동 실행은 디버그에서 사용자가 켜는 동안에만 동작한다. [사용 방법](../../README.md#android-이미지-실험) · [작업 목록](../../tasks/chat-harness-stage2.md) · [Windows Q 기준](../../harness/README.md#권장-실험-구성-q)
+Stage 2 검증 당시에는 디버그에서만 자동 실행을 켤 수 있었다. 현재 앱은 릴리즈에서도 이미지 생성을 기본으로 켠다. [사용 방법](../../README.md#android-이미지-생성) · [작업 목록](../../tasks/chat-harness-stage2.md) · [Windows Q 기준](../../harness/README.md#권장-실험-구성-q)
 
 ## 실행과 저장
 

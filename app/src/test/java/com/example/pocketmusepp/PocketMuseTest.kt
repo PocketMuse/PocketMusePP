@@ -58,13 +58,13 @@ class PocketMuseTest {
         }
     }
 
-    @Test fun automaticExecutionIsExplicitAndSurvivesRotation() {
-        compose.onNodeWithText("이미지 · 꺼짐").performClick()
-        compose.onNodeWithText("Q 자동 실행 (실험)").performClick()
+    @Test fun imageGenerationStartsEnabledAndCanStayOffAcrossRotation() {
+        compose.onNodeWithText("DreamShaper 8").performClick()
         compose.onNode(hasText("DreamShaper 8") and hasText("default")).assertIsSelected()
+        compose.onNodeWithText("채팅에서 이미지 생성").performClick()
         compose.onNodeWithText("닫기").performClick()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("DreamShaper 8").assertIsDisplayed()
+        compose.onNodeWithText("이미지 · 꺼짐").assertIsDisplayed()
     }
 
     @Test fun switchingConversationsRestoresEachDraft() {
