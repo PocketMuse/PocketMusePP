@@ -2,6 +2,8 @@
 
 Windows에서 Android 기기 없이 자연어 대화와 이미지 도구 선택을 검증하는 JVM 모듈이다. [실측 결과와 제한](eval/report.md), [평가 질문](eval/cases.jsonl), [구현 계획](../tasks/chat-harness-stage1.md)을 함께 참고한다.
 
+Stage 1-B는 같은 모델로 Router와 Handler를 분리한 Windows 실험이다. [비교 결과와 권장 구성](eval/stage1b/report.md), [실험 조건과 재현 명령](eval/stage1b/protocol.md), [역할별 수치와 원문](eval/stage1b/metrics.md)을 제공한다. 기존 `chat`과 `eval`의 Flat 동작은 유지한다. 계층형 대화는 `chat-profile Q <요청> [다음 요청 ...]`으로 실행한다. 워커 입출력 계약이 바뀌었으므로 이전 Stage 1 바이너리를 사용하던 경우에도 아래 Cargo 빌드를 다시 실행한다.
+
 ## 실행
 
 저장소 루트의 PowerShell에서 실행한다. JDK 21과 Gradle 의존성이 있으면 첫 명령에는 모델, 네이티브 패키지, Android 기기가 필요 없다.

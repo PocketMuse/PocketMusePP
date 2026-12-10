@@ -1,0 +1,28 @@
+run,prompt_pass_ids,retained_pass_ids
+dev-1-A,d7,
+dev-2-B,d7,d6 d11
+dev-3-C,,d11
+screen-1-D,,d11
+screen-2-D-topic,,d11
+screen-3-D-pixels,,d11
+screen-4-F,,
+screen-5-E-package,,
+screen-6-E-tuned,,
+screen-7-E-package,,
+screen-8-E-tuned,,
+screen-9-E-package,,
+screen-10-E-tuned,,d11
+dev-router-1,,d11
+dev-router-2,,
+dev-router-3,d6,d6
+dev-R,d6,d6 d11
+dev-Q,d4 d7,d11
+dev-S,d6,d6 d11
+dev-T,d6,d6 d11
+dev-R-json,,
+dev-Q-json,,
+dev-S-json,,
+dev-T-json,,
+handler-D,d4 d6 d7,d6 d11
+handler-D-pixels,d4 d6 d7,d6 d11
+handler-F,,

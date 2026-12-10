@@ -53,6 +53,8 @@ internal class WindowsRuntime(root: File) {
         val output = dir.resolve("reply.json")
         input.writeText(buildJsonObject {
             put("system", ctx.system)
+            put("limit", ctx.limit)
+            put("greedy", ctx.sampling == Sampling.Greedy)
             putJsonArray("turns") {
                 for (turn in ctx.turns) addJsonObject { put("role", turn.role.name); put("text", literalText(turn.text)) }
             }
@@ -68,14 +70,22 @@ internal class WindowsRuntime(root: File) {
         val jinja = original.getValue("jinja").jsonObject
         val variables = jinja.getValue("context").jsonObject
         val sessionConfig = dir.resolve("config.json")
-        sessionConfig.writeText(JsonObject(original + mapOf(
+        val overrides = if (ctx.sampling == Sampling.Tuned) mapOf(
+            "presence_penalty" to JsonPrimitive(if (ctx.stage == Stage.Vision) 1.5 else 2.0),
+            "repetition_penalty" to JsonPrimitive(1.0),
+            "temperature" to JsonPrimitive(if (ctx.stage == Stage.Vision) 0.7 else 1.0),
+            "topP" to JsonPrimitive(if (ctx.stage == Stage.Vision) 0.8 else 1.0)
+        ) else emptyMap()
+        sessionConfig.writeText(JsonObject(original + overrides + mapOf(
             "base_dir" to JsonPrimitive(config.parentFile.invariantSeparatorsPath + "/"),
             "jinja" to JsonObject(jinja + ("context" to JsonObject(variables + ("tools" to ctx.tools))))
         )).toString())
         runProcess(listOf(worker.path, "chat", sessionConfig.path, input.path, output.path), dir, stop)
         val json = Json.parseToJsonElement(output.readText()).jsonObject
         visionMicros = json.getValue("vision_us").jsonPrimitive.long
-        Reply(json.getValue("text").jsonPrimitive.content, Finish.valueOf(json.getValue("finish").jsonPrimitive.content))
+        Reply(json.getValue("text").jsonPrimitive.content, Finish.valueOf(json.getValue("finish").jsonPrimitive.content),
+            json.getValue("tokens").jsonPrimitive.int, json.getValue("load_us").jsonPrimitive.long,
+            json.getValue("inference_us").jsonPrimitive.long, visionMicros!!)
     } }
 
     val images = object : ImageEngine {

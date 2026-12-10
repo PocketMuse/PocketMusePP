@@ -10,10 +10,12 @@ import kotlinx.coroutines.flow.*
  * collector alive for Cancelled. Cancelling the collector itself abandons event delivery.
  */
 class ChatHarness(
-    private val language: LanguageEngine,
+    language: LanguageEngine,
     private val images: ImageEngine,
-    private val policy: ExecutionPolicy = ExecutionPolicy(),
+    policy: ExecutionPolicy = ExecutionPolicy(),
+    config: HarnessConfig = HarnessConfig(Architecture.Flat),
 ) {
+    private val planner = TurnPlanner(language, policy, config)
     private val busy = AtomicBoolean()
 
     fun execute(conversation: Conversation, user: String, stop: StopSignal = StopSignal()): Flow<HarnessEvent> = flow {
@@ -34,20 +36,17 @@ class ChatHarness(
     private fun runTurn(c: Conversation, user: String, stop: StopSignal): Flow<HarnessEvent> = flow {
         require(user.isNotBlank()) { "Empty user message" }
         stop.commit { c.append(TextMessage(Role.User, user)) }
-        val context = c.context(policy)
-        val reply = language.respond(context, stop)
+        val decision = planner.decide(c, stop)
         currentCoroutineContext().ensureActive()
-        if (stop.cancelled || reply.finish == Finish.Cancelled) {
+        if (stop.cancelled || decision == Decision.Stopped) {
             emit(Cancelled)
             return@flow
         }
-        require(reply.finish == Finish.Stop) { "Model reached output limit" }
-        val call = ToolCallParser.parse(reply.text)
-        if (call == null) {
-            stop.commit { c.append(TextMessage(Role.Assistant, reply.text)) }
-            emit(TextDelta(reply.text))
+        if (decision is Decision.Text) {
+            stop.commit { c.append(TextMessage(Role.Assistant, decision.value)) }
+            emit(TextDelta(decision.value))
         } else {
-            val request = policy.validate(call, c.seed, context.image)
+            val request = (decision as Decision.Image).request
             emit(ToolCallStarted(request))
             check(!stop.cancelled) { "Cancelled" }
             val data = images.generate(request, stop) { update ->

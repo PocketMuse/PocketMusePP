@@ -39,8 +39,9 @@ class ExecutionPolicy(strengths: Set<Double> = setOf(0.5, 0.85, 0.9)) {
         append(" Never substitute a new image for an unavailable edit. More steps need not improve quality. Output a tool call without surrounding prose.")
     }
 
-    internal fun tools(editable: Boolean): JsonArray = buildJsonArray {
+    internal fun tools(editable: Boolean, only: Mode? = null): JsonArray = buildJsonArray {
         for (mode in Mode.entries) {
+            if (only != null && only != mode) continue
             if (!editable && mode == Mode.Img2Img) continue
             val edit = mode == Mode.Img2Img
             addJsonObject {

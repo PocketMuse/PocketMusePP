@@ -1,0 +1,40 @@
+{
+  "circle": {
+    "file": "circle.png",
+    "prompt": "a single red circle centered on a white background, flat geometric art",
+    "steps": 4
+  },
+  "square": {
+    "file": "square.png",
+    "prompt": "a blue square on the left of a yellow background, flat geometric art",
+    "steps": 6
+  },
+  "pair": {
+    "file": "pair.png",
+    "prompt": "two green triangles on a white background, geometric poster",
+    "steps": 8
+  },
+  "purplePair": {
+    "file": "purplePair.png",
+    "prompt": "a purple left triangle and a green right triangle on white, flat geometric poster",
+    "steps": 8,
+    "strength": 0.5
+  },
+  "bicycle": {
+    "file": "bicycle.png",
+    "prompt": "charcoal drawing of a bicycle on a rainy alley",
+    "steps": 4
+  },
+  "pinkSquare": {
+    "file": "pinkSquare.png",
+    "prompt": "a blue square on the left on a pink background, flat geometric art",
+    "steps": 6,
+    "strength": 0.85
+  },
+  "blackStar": {
+    "file": "blackStar.png",
+    "prompt": "a single black star centered on a white field, minimal flat icon",
+    "steps": 4,
+    "strength": 0.9
+  }
+}

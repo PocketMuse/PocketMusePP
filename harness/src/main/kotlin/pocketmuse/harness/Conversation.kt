@@ -28,17 +28,20 @@ class Conversation(val seed: UInt = Random.nextInt().toUInt()) {
 }
 
 /** The one image, if present, belongs to the latest image response and accompanies the final user turn. */
-data class Context(val system: String, val tools: JsonArray, val turns: List<TextMessage>, val image: ByteArray?)
+data class Context(val system: String, val tools: JsonArray, val turns: List<TextMessage>, val image: ByteArray?,
+    val stage: Stage = Stage.Flat, val limit: Int = stage.limit, val sampling: Sampling = Sampling.Greedy)
+
+internal fun ImageMessage?.pixels(): ByteArray? = try {
+    this?.data?.read()?.takeIf { it.isNotEmpty() }
+} catch (_: IOException) {
+    null
+} catch (_: SecurityException) {
+    null
+}
 
 internal fun Conversation.context(policy: ExecutionPolicy): Context {
     val latest = latestImage
-    val bytes = try {
-        latest?.data?.read()?.takeIf { it.isNotEmpty() }
-    } catch (_: IOException) {
-        null
-    } catch (_: SecurityException) {
-        null
-    }
+    val bytes = latest.pixels()
     val turns = history.mapNotNull { message ->
         when (message) {
             is TextMessage -> message

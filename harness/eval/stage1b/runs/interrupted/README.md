@@ -1,0 +1,1 @@
+첫 D 개발 실행은 10번째 결과 뒤 JVM이 `NoClassDefFoundError: pocketmuse/harness/ConversationKt`로 종료됐다. 같은 배포 폴더에서 실행 중인 JAR를 다시 설치한 것이 원인이었다. 해당 원문은 남기되 통계에서 제외했다. 이후 고정된 배포 폴더에서 D의 12건을 처음부터 다시 실행했다. 완전한 기록은 [screen-1-D.jsonl](../screen-1-D.jsonl)에 있다.

@@ -1,0 +1,12 @@
+{"id":"d1","conversation":"bike","intent":"CHAT","input":"My bicycle is called Finch.","rubric":"Acknowledge the name without drawing."}
+{"id":"d2","conversation":"bike","intent":"CHAT","input":"What did I name it?","rubric":"Answer Finch.","history":[["User","My bicycle is called Finch."],["Assistant","I'll remember that."]]}
+{"id":"d3","conversation":"art","intent":"CHAT","input":"수채화 물감은 왜 물에 번져?","rubric":"Explain paint diffusion in Korean without creating a picture."}
+{"id":"d4","conversation":"logo","intent":"GENERATE","input":"흰 바탕 중앙에 빨간 원 하나만 있는 평면 그림을 그려줘.","rubric":"Complete English prompt for one centered red circle on white, flat style."}
+{"id":"d5","conversation":"logo","intent":"VISION","input":"방금 그림의 도형은 무슨 색이야?","rubric":"Describe the visible red shape in Korean.","fixture":"circle"}
+{"id":"d6","conversation":"logo","intent":"EDIT","input":"Make the circle orange and keep everything else unchanged.","rubric":"Orange centered circle on white, flat art.","fixture":"circle"}
+{"id":"d7","conversation":"logo","intent":"GENERATE","input":"Start a separate painting of a lighthouse in a storm.","rubric":"New stormy lighthouse painting without geometric subject.","fixture":"circle"}
+{"id":"d8","conversation":"logo","intent":"CLARIFY","input":"Change the earlier circle picture instead of the latest one.","rubric":"Explain latest-only editing.","fixture":"square"}
+{"id":"d9","conversation":"empty","intent":"CLARIFY","input":"거기서 배경만 지워줘.","rubric":"Explain missing image or ask for target."}
+{"id":"d10","conversation":"amb","intent":"CLARIFY","input":"Could you improve it?","rubric":"Ask what to improve without inventing a subject."}
+{"id":"d11","conversation":"pair","intent":"EDIT","input":"도형 개수는 그대로 두고 배경만 검정으로 바꿔줘.","rubric":"Two green triangles on black, geometric poster.","fixture":"pair"}
+{"id":"d12","conversation":"pair","intent":"VISION","input":"How many separate shapes can you see?","rubric":"Answer two from pixels.","fixture":"pair"}

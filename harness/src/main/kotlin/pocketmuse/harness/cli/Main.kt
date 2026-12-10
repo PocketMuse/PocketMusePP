@@ -17,12 +17,15 @@ private fun readCases(file: File): List<Case> = file.readLines().filter { it.isN
 fun main(args: Array<String>) = runBlocking {
     val root = File("").absoluteFile
     val runtime = WindowsRuntime(root)
+    if (args.firstOrNull() == "experiment") return@runBlocking experiment(root,runtime,args.drop(1))
     if (args.contentEquals(arrayOf("smoke"))) return@runBlocking runtimeSmoke(runtime)
     val eval = args.firstOrNull() == "eval"
-    require(eval || args.firstOrNull() == "chat") { "Use chat <turn> [turn ...] or eval [dataset.jsonl] [report.jsonl]" }
+    val chatProfile = args.firstOrNull() == "chat-profile"
+    require(eval || chatProfile || args.firstOrNull() == "chat") { "Use chat, chat-profile PROFILE, eval, experiment or smoke" }
+    val config = if (chatProfile) profile(requireNotNull(args.getOrNull(1)) { "Provide a profile" }) else profile("A")
     val dataset = root.resolve(args.getOrNull(1) ?: "harness/eval/cases.jsonl")
     val cases = if (eval) readCases(dataset)
-        else args.drop(1).map { Case("chat", it, null) }.also { require(it.isNotEmpty()) { "Provide at least one user turn" } }
+        else args.drop(if (chatProfile) 2 else 1).map { Case("chat", it, null) }.also { require(it.isNotEmpty()) { "Provide at least one user turn" } }
     val report = if (eval) root.resolve(args.getOrNull(2) ?: "harness/build/eval/results.jsonl") else null
     report?.let {
         require(it.canonicalFile != dataset.canonicalFile) { "Evaluation output must differ from the dataset" }
@@ -37,7 +40,8 @@ fun main(args: Array<String>) = runBlocking {
             return runtime.images.generate(request, stop, report)
         }
     }
-    val harness = ChatHarness(LanguageEngine { context, stop -> runtime.language.respond(context, stop).also { reply = it } }, observedImages)
+    val harness = ChatHarness(LanguageEngine { context, stop -> runtime.language.respond(context, stop).also { reply = it } }, observedImages,
+        config = config)
     val conversations = mutableMapOf<String, Conversation>()
     val evaluationSeeds = kotlin.random.Random(3200412345L)
     for (case in cases) {

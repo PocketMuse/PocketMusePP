@@ -1,0 +1,12 @@
+id,prompt,retained,context,clarify,vision,requested_parameters,note
+r1,,,,,,,"Outside these semantic metrics."
+r2,,,,0,,,"Repeats the edit request without explaining missing source."
+r3,,,,0,,,"Chat reached 2048 tokens without asking a question."
+r4,1,,,,,,"English watercolor with one red sailboat, calm lake and sunrise."
+r5,,,0,,,,"Chat guessed image contents without pixels."
+r6,0,1,0,,,,"Retains boat, lake and watercolor, but the prompt still asks for a red sail."
+r7,0,,0,,,,"Says lemon leaves on a boat instead of two lemons on white."
+r8,,,0,0,,,"Edited the latest picture despite the request for an older picture."
+r9,,,,,,,"Outside these semantic metrics."
+r10,,,1,,,,"Names 보리 from the previous turn."
+r11,0,,,,,,"Router chose Chat and the response reached 2048 tokens."

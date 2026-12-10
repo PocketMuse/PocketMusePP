@@ -16,6 +16,8 @@ struct Input {
     system: String,
     turns: Vec<Turn>,
     image: Option<PathBuf>,
+    limit: NonZeroU32,
+    greedy: bool,
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -53,16 +55,22 @@ fn main() -> Result<(), Box<dyn Error>> {
             .parts
             .push(Part::Image(bytes));
     }
+    let started = std::time::Instant::now();
     let mut session = Session::load(
         config,
         LoadOptions {
             thinking: Thinking::Disabled,
-            sampling: Sampling::Greedy,
+            sampling: if input.greedy {
+                Sampling::Greedy
+            } else {
+                Sampling::Package
+            },
         },
     )?;
-    let reply = session.generate(&messages, NonZeroU32::new(384), |_| {
-        ControlFlow::Continue(())
-    })?;
+    let load_us = started.elapsed().as_micros() as u64;
+    let started = std::time::Instant::now();
+    let reply = session.generate(&messages, Some(input.limit), |_| ControlFlow::Continue(()))?;
+    let inference_us = started.elapsed().as_micros() as u64;
     drop(session);
     let finish = match reply.reason {
         FinishReason::Stop => "Stop",
@@ -73,6 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         output,
         serde_json::to_vec(&serde_json::json!({
             "finish": finish, "text": reply.text, "vision_us": reply.metrics.vision.as_micros() as u64,
+            "tokens": reply.output_tokens, "load_us": load_us, "inference_us": inference_us,
         }))?,
     )?;
     Ok(())
