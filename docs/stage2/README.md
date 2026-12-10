@@ -67,18 +67,7 @@ Stage 1에서 쓰던 MNN 파일을 사용했다. [to-mnn 벤치마크의 배포 
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 $pkg = 'com.example.pocketmusepp.installcheck'
-adb shell run-as $pkg mkdir -p stage2-model
-$staging = "/data/local/tmp/pm-stage2-$([guid]::NewGuid())"
-adb shell mkdir $staging
-foreach ($name in 'template.sha256','text_encoder.mnn','unet.mnn','vae_decoder.mnn') {
-    $file = "assets/models/image/dream-shaper8-lcm-hqq20/$name"
-    adb push $file "$staging/$name"
-    adb shell "cat $staging/$name | run-as $pkg dd of=stage2-model/$name bs=262144"
-    $sha = adb shell run-as $pkg sha256sum "stage2-model/$name"
-    if ($sha.Split(' ')[0] -ne (Get-FileHash -LiteralPath $file).Hash) { throw $name }
-    adb shell rm "$staging/$name"
-}
-adb shell rmdir $staging
+# DreamShaper 8은 APK에서 준비하므로 별도 모델 전송이 필요하지 않습니다.
 foreach ($test in 'ImageRuntimeTest','Stage2SmokeTest','ImageChatUiTest','LocalChatLifecycleTest') {
     adb shell am instrument -w -e class "com.example.pocketmusepp.$test" "$pkg.test/androidx.test.runner.AndroidJUnitRunner"
 }

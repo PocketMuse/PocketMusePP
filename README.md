@@ -1,13 +1,13 @@
 # PocketMuse
 
-Android 10 이상 arm64 기기에서 내장 Qwen3.5 0.8B 또는 선택 설치한 2B로 오프라인 채팅을 할 수 있습니다. Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 지원하며, 디버그 빌드에서는 설치한 LCM 모델로 채팅 안에서 그림을 만들고 수정할 수 있습니다.
+Android 10 이상 arm64 기기에서 내장 Qwen3.5 0.8B 또는 선택 설치한 2B로 오프라인 채팅을 할 수 있습니다. 기본 이미지 모델 DreamShaper 8도 APK에 포함됩니다. 디버그 빌드에서는 내장 모델 또는 추가 설치한 LCM 모델로 채팅 안에서 그림을 만들고 수정할 수 있습니다.
 
 ## 빌드
 
 1. `external/to-mnn-rust` 서브모듈을 초기화합니다.
 2. `assets/models/llm/Qwen3.5-0.8B-MNN/`에 Qwen MNN 패키지를 둡니다. Gradle이 언어 모델, 비전 인코더, 토크나이저와 설정을 APK에 포함합니다.
 3. [LCM LoRA SD 1.5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/blob/cf2fced511dbe7e26c8d1d397e728fbab875db4b/pytorch_lora_weights.safetensors)를 `assets/models/image/lcm-lora-sd15.safetensors`에 둡니다. Gradle이 SHA-256을 확인하고 [SD 1.5 템플릿](app/src/main/assets/sd15)과 함께 APK에 포함합니다. `converter` 크레이트는 요청별 `ConversionOptions.hqq_iterations`를 지원해야 합니다.
-4. `assets/models/image/taesd/`에 Stage 1의 `taesd_encoder.mnn`과 `taesd_decoder.mnn`을 두고, [고정 CLIP 토크나이저](external/to-mnn-rust/crates/runtime/assets/tokenizer/README.md)를 준비합니다. [자산 출처와 필수 SHA-256](docs/stage2/README.md#빌드-자산)을 확인하세요.
+4. `assets/models/image/taesd/`에 Stage 1의 `taesd_encoder.mnn`과 `taesd_decoder.mnn`을 두고, [고정 CLIP 토크나이저](external/to-mnn-rust/crates/runtime/assets/tokenizer/README.md)를 준비합니다. [자산 출처와 필수 SHA-256](docs/stage2/README.md#빌드-자산)을 확인하세요. 같은 `assets/models/image/` 아래에 `dream-shaper8-lcm-hqq20/` 디렉터리를 준비합니다. Gradle이 [DreamShaper 8 파일별 SHA-256](app/src/main/assets/dreamshaper8.properties)을 확인하고 변환된 MNN 파일 3개와 `template.sha256`을 APK에 포함합니다.
 5. `external/to-mnn-rust/MNN_REVISION`이 지정한 커밋의 깨끗한 MNN 소스를 준비합니다. Windows에서 `.\scripts\build-android-mnn.ps1 -MnnSource <MNN 소스 경로>`를 실행하면 16 KB 페이지를 지원하는 arm64 라이브러리가 `external/to-mnn-rust/artifacts/native/aarch64-linux-android/`에 설치됩니다. Cargo 빌드 중 패키지 해시를 검증합니다.
 6. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
 7. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
@@ -24,8 +24,8 @@ Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 
 
 ### Qwen3.5 2B 설치와 전환
 
-1. **Market → Text → Qwen3.5 2B → 다운로드**를 누릅니다. Hugging Face의 [고정 MNN 패키지](https://huggingface.co/taobao-mnn/Qwen3.5-2B-MNN/tree/35781816d7b6a9dcb273a6765ac9563401951c3c)에서 약 1.38 GB를 받습니다. 계정이 필요 없으며 첫 추론 시 캐시 공간도 필요합니다.
-2. **Text**와 **Library**에서 진행률을 확인하고 일시 중지하거나 이어받을 수 있습니다. 프로세스가 종료되면 남은 파일을 이어받으세요. 서버가 범위 요청을 지원하지 않으면 해당 파일을 처음부터 받습니다. [필수 파일 7개](app/src/main/java/com/example/pocketmusepp/download/QwenTransfer.kt)의 크기와 SHA-256이 모두 맞아야 설치가 완료됩니다.
+1. **Market → Text**의 **다운로드 가능**에서 Qwen3.5 2B 옆의 **다운로드**를 누릅니다. Hugging Face의 [고정 MNN 패키지](https://huggingface.co/taobao-mnn/Qwen3.5-2B-MNN/tree/35781816d7b6a9dcb273a6765ac9563401951c3c)에서 약 1.38 GB를 받습니다. 계정이 필요 없으며 첫 추론 시 캐시 공간도 필요합니다.
+2. **Text**와 **Library**의 **설치 작업**에서 받은 용량과 진행률을 확인합니다. 진행률 원을 누르면 다운로드가 멈추고, 원 안의 ▶를 누르면 이어받습니다. 프로세스가 종료되면 남은 파일을 이어받으세요. 서버가 범위 요청을 지원하지 않으면 해당 파일을 처음부터 받습니다. [필수 파일 7개](app/src/main/java/com/example/pocketmusepp/download/QwenTransfer.kt)의 크기와 SHA-256이 모두 맞아야 설치가 완료됩니다.
 3. **Chat → Qwen**에서 2B를 선택합니다. 선택은 앱 재시작 후에도 유지됩니다. 이전 대화를 이어갈 수 있으며 생성 중 선택을 바꿔도 현재 요청은 전송 당시 모델로 마칩니다. 디버그 Q 실험의 Router와 Handler에도 같은 선택을 적용합니다.
 4. 생성이 끝나면 **Market → Text** 또는 **Library**에서 2B를 삭제할 수 있습니다. 모델 파일과 캐시가 삭제되고 내장 0.8B로 돌아갑니다. 대화 기록과 갤러리는 유지됩니다.
 
@@ -44,8 +44,8 @@ adb shell am instrument -w -e qwenSwitch true -e class 'com.example.pocketmusepp
 
 ### Android 이미지 실험
 
-1. 디버그 앱의 **Market → Image**에서 LCM LoRA를 켜고 모델을 설치합니다. **Library**에서 설치 완료를 확인합니다.
-2. **Chat → 이미지 · 꺼짐**을 누르고 **Q 자동 실행 (실험)**을 켠 뒤 사용할 모델을 선택합니다. 모델 선택은 다음 요청부터 적용됩니다. 일반 배포 빌드에서는 이 기능을 켤 수 없습니다.
+1. **Market → Library**에서 내장 DreamShaper 8을 확인합니다. LCM LoRA를 병합하고 HQQ 보정 20회로 변환한 SD 1.5 모델입니다. 첫 이미지 생성 시 APK에서 앱 전용 저장소로 약 1.26 GB를 복사하므로 그만큼 여유 공간이 필요합니다. 계정과 인터넷 연결은 필요하지 않습니다.
+2. 디버그 빌드의 **Chat → 이미지 · 꺼짐**에서 **Q 자동 실행 (실험)**을 켭니다. 기본 선택은 DreamShaper 8입니다. **Market → Image**에서 LCM LoRA를 켜고 추가 모델을 설치하면 여기에서 전환할 수 있습니다. 선택은 다음 요청부터 적용됩니다. 일반 배포 빌드에서는 이미지 생성 실험을 켤 수 없습니다.
 3. 대화창에서 새 그림이나 직전 그림의 수정·설명을 요청합니다. 실험을 끄면 기본 채팅이 다시 텍스트를 스트리밍합니다. Q는 도구 호출과 텍스트를 구분한 후 답변 전체를 한 번에 표시합니다.
 4. 생성 중에는 같은 자리에 TAESD 미리보기가 교체됩니다. 마지막 스텝 뒤 VAE 디코딩까지 끝나야 최종 그림이 됩니다. 중지 버튼을 누른 뒤 엔진이 반환될 때까지 다음 전송은 잠깁니다.
 
@@ -61,7 +61,9 @@ adb shell am instrument -w -e qwenSwitch true -e class 'com.example.pocketmusepp
 
 ## Market
 
-Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 Qwen 모델을 관리합니다. Library 탭은 설치된 텍스트·이미지 모델과 진행 중이거나 중단된 설치 작업을 보여줍니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
+Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 Qwen 모델을 관리합니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
+
+Library 탭은 **텍스트 모델**과 **이미지 모델**을 나누어 보여줍니다. 앱에 포함된 Qwen3.5 0.8B와 DreamShaper 8에는 `default`가 표시됩니다. 추가 이미지 모델이 없으면 **이미지 모델 둘러보기**로 Image 탭을 열 수 있습니다. 진행 중이거나 중단된 작업은 **설치 작업**에서 관리합니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다.
 
 **Civitai 연결**을 누르면 브라우저에서 인증합니다. 로그인 후 계정 메뉴에서 사용자명을 확인하고 연결을 해제할 수 있습니다. 앱은 모델 다운로드 권한(`ModelsRead`)을 요청하고 Android Keystore 키로 세션을 암호화합니다. Civitai가 갱신 토큰을 발급하면 세션을 갱신하고, 액세스 토큰만 발급하면 만료 시 다시 연결합니다.
 

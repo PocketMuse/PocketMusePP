@@ -37,13 +37,18 @@ internal class ModelInstalls(
     private val dao: InstallDao,
     private val scope: CoroutineScope
 ) {
-    val items = dao.observe().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    val items = dao.observe().map { list ->
+        list.filterNot { it.request == BundledDreamShaper.legacyFixture }
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
     private val runtime = ImageRuntime(app)
+    private val bundled = ImageSelection(BundledDreamShaper.NAME,
+        AndroidImageEngine(runtime, BundledDreamShaper.ID) { stop -> BundledDreamShaper.prepare(app, stop) },
+        BundledDreamShaper.ITERATIONS)
     val imageModels = items.map { installs ->
-        installs.mapNotNull { item ->
+        listOf(bundled) + installs.mapNotNull { item ->
             item.lcmOutput(app.noBackupFilesDir) ?: return@mapNotNull null
             ImageSelection("${item.request.modelName} ${item.request.versionName}",
-                AndroidImageEngine(runtime, item.id) { stop ->
+                AndroidImageEngine(runtime, item.id.toString()) { stop ->
                     val current = dao.get(item.id)
                     val output = current?.lcmOutput(app.noBackupFilesDir)
                     check(output != null && current.outputFiles == verifiedOutput(output, currentCoroutineContext().job) {
@@ -52,7 +57,7 @@ internal class ModelInstalls(
                     output
                 }, item.request.iterations)
         }
-    }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
+    }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), listOf(bundled))
 
     private val runner = InstallRunner(app, dao)
     private val serial = Mutex()

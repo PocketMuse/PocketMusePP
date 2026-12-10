@@ -122,7 +122,10 @@ internal class TextModels(private val app: PocketMuseApp, private val scope: Cor
             withContext(NonCancellable) {
                 task.join()
                 active = null
-                mutable.value = inspect(failure)
+                val result = inspect(failure)
+                mutable.value = if (state.value.stage == TextStage.Pausing && result.stage == TextStage.Missing) {
+                    result.copy(stage = TextStage.Paused)
+                } else result
             }
         }
     }

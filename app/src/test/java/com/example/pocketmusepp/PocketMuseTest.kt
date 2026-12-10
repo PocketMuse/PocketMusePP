@@ -61,10 +61,10 @@ class PocketMuseTest {
     @Test fun automaticExecutionIsExplicitAndSurvivesRotation() {
         compose.onNodeWithText("이미지 · 꺼짐").performClick()
         compose.onNodeWithText("Q 자동 실행 (실험)").performClick()
-        compose.onNodeWithText("Market에서 LCM을 켜고 모델을 설치해 주세요.").assertIsDisplayed()
+        compose.onNode(hasText("DreamShaper 8") and hasText("default")).assertIsSelected()
         compose.onNodeWithText("닫기").performClick()
         compose.activityRule.scenario.recreate()
-        compose.onNodeWithText("이미지 모델 선택").assertIsDisplayed()
+        compose.onNodeWithText("DreamShaper 8").assertIsDisplayed()
     }
 
     @Test fun switchingConversationsRestoresEachDraft() {

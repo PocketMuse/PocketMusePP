@@ -60,49 +60,68 @@ internal fun CheckpointCard(model: CatalogCheckpoint, install: ModelInstall?, se
             0f to Color.Transparent, .32f to Color.Transparent, .70f to Color.Black.copy(alpha = .55f),
             1f to Color.Black.copy(alpha = .92f)
         )))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
-            Text(model.modelName, color = Color.White, fontFamily = FontFamily.Serif,
-                fontSize = 21.sp, lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 36.dp))
-            Spacer(Modifier.height(4.dp))
-            val size = Formatter.formatShortFileSize(context, (model.sizeKB * 1024).toLong())
-            Text("${model.versionName} · SD 1.5 · $size", color = Color.White.copy(alpha = .86f),
-                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 36.dp))
+        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp)) {
+                Text(model.modelName, color = Color.White, fontFamily = FontFamily.Serif,
+                    fontSize = 21.sp, lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                val size = Formatter.formatShortFileSize(context, (model.sizeKB * 1024).toLong())
+                Text("${model.versionName} · SD 1.5 · $size", color = Color.White.copy(alpha = .86f),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            InstallBadge(install)
         }
-        Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) { InstallBadge(install) }
     }
 }
 
 @Composable
 internal fun InstallBadge(item: ModelInstall?) {
     val stage = item?.stage
-    val fraction = item?.total?.takeIf { it > 0 }?.let { (item.bytes.toDouble() / it).toFloat().coerceIn(0f, 1f) }
+    val total = item?.total?.takeIf { it > 0 }
+    if (stage == Stage.Downloading && total != null) {
+        DownloadProgressBadge(item.bytes, total)
+        return
+    }
     val busy = stage == Stage.Downloading || stage == Stage.Converting
     val accent = when (stage) {
         Stage.Failed -> MaterialTheme.colorScheme.error
         Stage.Ready, Stage.Converting, Stage.Downloading -> Accent
         else -> Color.White.copy(alpha = .75f)
     }
-    Box(Modifier.size(36.dp).background(Color(0xDE18191D), CircleShape)
-        .border(1.dp, accent.copy(alpha = .78f), CircleShape), contentAlignment = Alignment.Center) {
-        if (busy && fraction == null) {
+    BadgeFrame(accent) {
+        if (busy && total == null) {
             CircularProgressIndicator(modifier = Modifier.fillMaxSize(), color = Accent, strokeWidth = 2.dp)
-        } else if (busy && fraction != null) {
-            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxSize(),
+        } else if (busy && total != null) {
+            CircularProgressIndicator(progress = { (item.bytes.toDouble() / total).toFloat().coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxSize(),
                 color = Accent, strokeWidth = 2.dp, trackColor = Color.Transparent)
         }
-        if (stage == Stage.Downloading && fraction != null) {
-            Text("${(fraction * 100).toInt()}%", color = Color.White, fontSize = 10.sp, maxLines = 1)
-        } else {
-            val icon = when (stage) {
-                null, Stage.Downloading -> Symbol.Download
-                Stage.Converting -> Symbol.Bolt
-                Stage.Ready -> Symbol.Check
-                Stage.Failed, Stage.Cancelled -> Symbol.Retry
-                else -> Symbol.Clock
-            }
-            SymbolView(icon, if (stage == Stage.Ready || stage == Stage.Failed) accent else Color.White)
+        val icon = when (stage) {
+            null, Stage.Downloading -> Symbol.Download
+            Stage.Converting -> Symbol.Bolt
+            Stage.Ready -> Symbol.Check
+            Stage.Failed, Stage.Cancelled -> Symbol.Retry
+            else -> Symbol.Clock
         }
+        SymbolView(icon, if (stage == Stage.Ready || stage == Stage.Failed) accent else Color.White)
     }
+}
+
+@Composable
+internal fun DownloadProgressBadge(bytes: Long, total: Long, paused: Boolean = false) {
+    val fraction = (bytes.toDouble() / total).coerceIn(0.0, 1.0)
+    BadgeFrame(Accent) {
+        CircularProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxSize(),
+            color = Accent, strokeWidth = 2.dp, trackColor = SurfaceRaised)
+        if (paused) SymbolView(Symbol.Play, Color.White)
+        else Text("${(bytes.toDouble() * 100 / total).toInt().coerceIn(0, 100)}%", color = Color.White,
+            fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun BadgeFrame(accent: Color, content: @Composable BoxScope.() -> Unit) {
+    Box(Modifier.size(36.dp).background(Color(0xDE18191D), CircleShape)
+        .border(1.dp, accent.copy(alpha = .78f), CircleShape), contentAlignment = Alignment.Center, content = content)
 }

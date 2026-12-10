@@ -2,6 +2,9 @@ package com.example.pocketmusepp
 
 import android.graphics.BitmapFactory
 import androidx.test.core.app.ApplicationProvider
+import com.example.pocketmusepp.download.BundledDreamShaper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -11,7 +14,9 @@ class ImageRuntimeTest {
     @Test fun fixedLcmGenerationEditAndCancel() {
         val app = ApplicationProvider.getApplicationContext<PocketMuseApp>()
         assumeTrue(app.packageName.endsWith(".installcheck"))
-        val model = app.dataDir.resolve("stage2-model")
+        val model = runBlocking(Dispatchers.IO) {
+            app.computeGate.run { BundledDreamShaper.prepare(app, StopSignal()) }
+        }
         val runtime = ImageRuntime(app)
         val events = mutableListOf<String>()
         fun checkImage(png: ByteArray) {

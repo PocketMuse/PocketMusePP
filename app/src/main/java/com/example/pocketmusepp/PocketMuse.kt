@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.pocketmusepp.download.TextStage
+import com.example.pocketmusepp.download.BundledDreamShaper
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -145,8 +146,7 @@ internal fun ChatModelPicker(selected: TextModel, installed: Boolean, onSelect: 
                         .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(option.label, Modifier.weight(1f), color = TextMain, fontWeight = FontWeight.Medium)
-                        if (option == TextModel.Bundled) Text("default", Modifier.background(Bubble, RoundedCornerShape(3.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp), color = Accent, style = MaterialTheme.typography.labelSmall)
+                        if (option == TextModel.Bundled) DefaultModelBadge()
                         Spacer(Modifier.width(8.dp))
                         RadioButton(selected = chosen, onClick = null)
                     }
@@ -157,6 +157,12 @@ internal fun ChatModelPicker(selected: TextModel, installed: Boolean, onSelect: 
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
     )
+}
+
+@Composable
+internal fun DefaultModelBadge() {
+    Text("default", Modifier.background(Bubble, RoundedCornerShape(3.dp))
+        .padding(horizontal = 7.dp, vertical = 2.dp), color = Accent, style = MaterialTheme.typography.labelSmall)
 }
 
 @Composable
@@ -232,13 +238,13 @@ private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) 
     val selected by model.imageModelId.collectAsStateWithLifecycle()
     val models by model.imageModels.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
-    val current = models.find { it.engine.modelId == selected }
+    val current = models.selectedImage(selected)
     Row(Modifier.weight(1f, fill = false).clip(CircleShape).background(SurfaceRaised)
         .clickable { open = true }.heightIn(min = 44.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         SymbolView(Symbol.Layers, if (enabled) Accent else Muted)
         Spacer(Modifier.width(6.dp))
-        Text(if (enabled) current?.name ?: "이미지 모델 선택" else "이미지 · 꺼짐",
+        Text(if (enabled) current.name else "이미지 · 꺼짐",
             Modifier.weight(1f, fill = false), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         SymbolView(Symbol.Chevron, Muted)
     }
@@ -254,16 +260,16 @@ private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) 
                     }
                     Text("요청을 잘못 이해해 이미지를 만들거나 직전 그림을 수정할 수 있어요. 완성된 그림은 기기 갤러리에 자동 저장돼요.",
                         color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
-                    if (enabled && models.isEmpty()) Text("Market에서 LCM을 켜고 모델을 설치해 주세요.")
                 }
                 if (enabled) items(models, key = { it.engine.modelId }) { item ->
-                    val chosen = item.engine.modelId == selected
+                    val chosen = item.engine.modelId == current.engine.modelId
                     Row(Modifier.fillMaxWidth().testTag("image-model-${item.engine.modelId}")
                         .selectable(chosen, role = Role.RadioButton, onClick = {
                             model.chooseImage(item.engine.modelId)
                             open = false
                         }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(item.name, Modifier.weight(1f))
+                        if (item.engine.modelId == BundledDreamShaper.ID) DefaultModelBadge()
                         RadioButton(chosen, onClick = null)
                     }
                 }

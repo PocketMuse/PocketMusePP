@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.pocketmusepp.auth.AuthState
@@ -12,9 +13,14 @@ import com.example.pocketmusepp.auth.CivitaiProfile
 import com.example.pocketmusepp.catalog.*
 import com.example.pocketmusepp.ui.MarketScreen
 import com.example.pocketmusepp.download.InstallRequest
+import com.example.pocketmusepp.download.ModelInstall
+import com.example.pocketmusepp.download.Stage
 import com.example.pocketmusepp.download.TextModelState
+import com.example.pocketmusepp.download.TextStage
+import com.example.pocketmusepp.download.qwenBytes
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +31,147 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "ko-rKR-w393dp-h852dp")
 class MarketScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun assertDownloadCircle(percent: Int, paused: Boolean = false) {
+        val indicator = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
+            useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+        val ring = indicator.boundsInRoot
+        assertEquals(percent / 100f, indicator.config[SemanticsProperties.ProgressBarRangeInfo].current, 0.001f)
+        assertEquals(ring.width, ring.height, 1f)
+        if (paused) {
+            compose.onNodeWithContentDescription("다운로드 이어받기").assertHasClickAction()
+            return
+        }
+        val number = compose.onNodeWithText("$percent%", useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(ring.center.x, number.center.x, 1f)
+        assertEquals(ring.center.y, number.center.y, 1f)
+    }
+
+    @Test fun textTabGroupsDownloadsByStageAndShowsPartialProgress() {
+        val catalog = MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) })
+        var state by mutableStateOf(TextModelState(TextStage.Missing))
+        var downloads = 0
+        compose.setContent {
+            MarketScreen(catalog, AuthState.Disconnected(), {}, {}, {}, {}, emptyList(),
+                onInstall = {}, onCancel = {}, onRetry = {}, textModels = state, canRemoveText = false,
+                onDownloadText = {
+                    downloads++
+                    state = TextModelState(TextStage.Downloading, bytes = (qwenBytes + 1) / 2)
+                },
+                onPauseText = { state = state.copy(stage = TextStage.Paused) }, onRemoveText = {})
+        }
+        compose.onNodeWithText("Text").performClick()
+        compose.onNodeWithText("다운로드 가능").assertIsDisplayed()
+        compose.onNodeWithText("설치 작업").assertDoesNotExist()
+        compose.onNodeWithText("다운로드").performClick()
+        compose.onNodeWithText("다운로드 가능").assertDoesNotExist()
+        compose.onNodeWithText("설치 작업").assertIsDisplayed()
+        compose.onNodeWithText("다운로드 중", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("일시 중지").assertDoesNotExist()
+        compose.onNodeWithText("50%").assertIsDisplayed()
+        assertDownloadCircle(50)
+        compose.onNodeWithText("Library").performClick()
+        assertDownloadCircle(50)
+        compose.onNodeWithText("Text").performClick()
+        compose.onNodeWithContentDescription("다운로드 일시 중지").performClick()
+        assertDownloadCircle(50, paused = true)
+        compose.onNodeWithText("삭제").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("다운로드 이어받기").performClick()
+        assertEquals(2, downloads)
+        compose.runOnIdle { state = TextModelState(TextStage.Ready, TextModel.TwoB, qwenBytes) }
+        compose.onNodeWithText("설치 작업").assertDoesNotExist()
+        compose.onNodeWithText("설치됨", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("사용 중", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("삭제").assertIsNotEnabled()
+    }
+
+    @Test fun textTabOffersRetryWithoutPartialFilesAndShowsVerificationAtFullSize() {
+        val catalog = MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) })
+        var state by mutableStateOf(TextModelState(TextStage.Failed, error = "저장 공간이 부족합니다."))
+        compose.setContent {
+            MarketScreen(catalog, AuthState.Disconnected(), {}, {}, {}, {}, emptyList(),
+                onInstall = {}, onCancel = {}, onRetry = {}, textModels = state, canRemoveText = true,
+                onDownloadText = { state = TextModelState(TextStage.Downloading, bytes = qwenBytes) },
+                onPauseText = {}, onRemoveText = {})
+        }
+        compose.onNodeWithText("Text").performClick()
+        compose.onNodeWithText("저장 공간이 부족합니다.").assertIsDisplayed()
+        compose.onNodeWithText("다시 시도").performClick()
+        compose.onNodeWithText("저장 공간이 부족합니다.").assertDoesNotExist()
+        compose.onNodeWithText("파일 검증 중").assertIsDisplayed()
+        assertDownloadCircle(100)
+        compose.onNodeWithText("설치됨", substring = true).assertDoesNotExist()
+        compose.runOnIdle { state = TextModelState(TextStage.Failed, error = "파일을 삭제할 수 없어요.") }
+        compose.onNodeWithText("작업 실패").assertIsDisplayed()
+        compose.onNodeWithText("파일을 삭제할 수 없어요.").assertIsDisplayed()
+    }
+
+    @Test fun libraryGroupsInstalledModelsAndKeepsJobsSeparate() {
+        val request = InstallRequest(11, 21, 31, "DreamShaper", "v8", 1024, null)
+        val ready = ModelInstall(request, id = 1, stage = Stage.Ready)
+        val failed = ModelInstall(request.copy(modelName = "Sketch", fileId = 32), id = 2, stage = Stage.Failed)
+        var retryId: Long? = null
+        val catalog = MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) })
+        compose.setContent {
+            MarketScreen(catalog, AuthState.Disconnected(), {}, {}, {}, {}, listOf(failed, ready),
+                onInstall = {}, onCancel = {}, onRetry = { retryId = it.id },
+                textModels = TextModelState(TextStage.Ready, TextModel.TwoB), canRemoveText = true,
+                onDownloadText = {}, onPauseText = {}, onRemoveText = {})
+        }
+        compose.onNodeWithText("Library").performClick()
+        val rows = listOf("텍스트 모델", TextModel.Bundled.label, TextModel.TwoB.label,
+            "이미지 모델", "DreamShaper 8", "DreamShaper", "설치 작업", "Sketch")
+        val positions = rows.map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        assertTrue(positions.zipWithNext().all { (first, second) -> first < second })
+        compose.onNode(hasText(TextModel.Bundled.label) and hasText("default")).assertIsDisplayed()
+        compose.onNode(hasText("DreamShaper 8") and hasText("default")).assertIsDisplayed()
+        compose.onNode(hasText("DreamShaper") and hasText("default")).assertDoesNotExist()
+        compose.onAllNodesWithText("설치됨", substring = true).assertCountEquals(2)
+        compose.onNodeWithText("사용 중", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Sketch").performClick()
+        compose.onNodeWithText("다시 시도").performClick()
+        assertEquals(2L, retryId)
+    }
+
+    @Test fun libraryShowsDefaultAndOpensImageMarketWhenEmpty() {
+        val catalog = MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) })
+        var details = 0
+        compose.setContent {
+            MarketScreen(catalog, AuthState.Disconnected(), {}, {}, {}, { details++ }, emptyList(),
+                onInstall = {}, onCancel = {}, onRetry = {}, textModels = TextModelState(TextStage.Missing),
+                canRemoveText = true, onDownloadText = {}, onPauseText = {}, onRemoveText = {})
+        }
+        compose.onNodeWithText("Library").performClick()
+        compose.onNode(hasText(TextModel.Bundled.label) and hasText("default")).performClick()
+        compose.onNode(hasText("DreamShaper 8") and hasText("앱에 포함된 모델")).assertIsDisplayed()
+        assertEquals(1, details)
+        compose.onNodeWithText("설치됨").assertDoesNotExist()
+        compose.onNodeWithText(TextModel.TwoB.label).assertDoesNotExist()
+        compose.onNodeWithText("설치 작업").assertDoesNotExist()
+        compose.onNodeWithText("이미지 모델 둘러보기").performClick()
+        compose.onNodeWithText("Image").assertIsSelected()
+        compose.onNodeWithText("Text").performClick()
+        compose.onNode(hasText(TextModel.Bundled.label) and hasText("default")).assertIsDisplayed()
+    }
+
+    @Test fun resumedTextModelMovesFromJobsToInstalledModels() {
+        val catalog = MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) })
+        var state by mutableStateOf(TextModelState(TextStage.Paused, bytes = 1024))
+        compose.setContent {
+            MarketScreen(catalog, AuthState.Disconnected(), {}, {}, {}, {}, emptyList(),
+                onInstall = {}, onCancel = {}, onRetry = {}, textModels = state, canRemoveText = true,
+                onDownloadText = { state = TextModelState(TextStage.Ready) }, onPauseText = {}, onRemoveText = {})
+        }
+        compose.onNodeWithText("Library").performClick()
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(top("설치 작업") < top(TextModel.TwoB.label))
+        compose.onNodeWithContentDescription("다운로드 이어받기").performClick()
+        compose.onNodeWithText("설치 작업").assertDoesNotExist()
+        assertTrue(top(TextModel.TwoB.label) < top("이미지 모델"))
+        compose.onNodeWithText("삭제").performClick()
+        compose.onNodeWithText("Qwen3.5 2B를 삭제할까요?").assertIsDisplayed()
+    }
 
     @Test fun onlyFinalConfirmationSubmitsTheSelectedOptions() {
         val file = FileDto(31, "model.safetensors", "Model", 128.0, "https://civitai.com/file",

@@ -69,11 +69,9 @@ internal data class ImageSelection(val name: String, val engine: ImageEngine, va
 
 internal class AndroidImageEngine(
     private val runtime: ImageRuntime,
-    installId: Long,
+    override val modelId: String,
     private val verifiedModel: suspend (StopSignal) -> File,
 ) : ImageEngine {
-    override val modelId = installId.toString()
-
     override suspend fun generate(request: ImageRequest, stop: StopSignal,
         report: suspend (ImageUpdate) -> Unit): ImageData {
         var result: ByteArray? = null

@@ -1,10 +1,7 @@
 package com.example.pocketmusepp
 
 import androidx.test.core.app.ApplicationProvider
-import com.example.pocketmusepp.download.InstallRequest
-import com.example.pocketmusepp.download.ModelInstall
-import com.example.pocketmusepp.download.Stage as InstallStage
-import com.example.pocketmusepp.download.outputSizes
+import com.example.pocketmusepp.download.BundledDreamShaper
 import com.example.pocketmusepp.download.verifiedOutput
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
@@ -14,30 +11,14 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import pocketmuse.harness.*
-import java.nio.file.Files
 
-/** Import only the already converted Stage 1 fixture into the isolated test installation. */
 internal suspend fun fixtureModel(app: PocketMuseApp): ImageSelection = withContext(Dispatchers.IO) {
     assumeTrue(app.packageName.endsWith(".installcheck"))
-    val dao = app.installDatabase.installs()
-    val request = InstallRequest(1, 2, 3, "DreamShaper", "8", 0, null, iterations = 20)
-    val existing = dao.observe().first().find { it.request == request }
-    val id = existing?.id ?: dao.insert(ModelInstall(request, stage = InstallStage.Cancelled))
-    check(id > 0)
-    val output = app.noBackupFilesDir.resolve("models/$id/converted")
-    if (existing?.stage != InstallStage.Ready) {
-        Files.createDirectories(output.toPath())
-        for (name in outputSizes.keys + "template.sha256") {
-            val target = output.resolve(name)
-            if (!target.exists()) Files.copy(app.dataDir.resolve("stage2-model/$name").toPath(), target.toPath())
-        }
-        val manifest = verifiedOutput(output, currentCoroutineContext().job)
-        check(JSONObject(manifest).getJSONObject("unet.mnn").getString("sha256") ==
-            "b625477a331dd6abcb8218f91a9194eeb748fb070ba686f083dff5444c6a19cf")
-        dao.update(ModelInstall(request, id, InstallStage.Ready, outputFiles = manifest))
-    }
-    withTimeout(15000) { app.installs.imageModels.first { it.any { m -> m.engine.modelId == id.toString() } } }
-        .single { it.engine.modelId == id.toString() }
+    val output = app.computeGate.run { BundledDreamShaper.prepare(app, StopSignal()) }
+    val manifest = verifiedOutput(output, currentCoroutineContext().job)
+    check(JSONObject(manifest).getJSONObject("unet.mnn").getString("sha256") ==
+        "b625477a331dd6abcb8218f91a9194eeb748fb070ba686f083dff5444c6a19cf")
+    app.installs.imageModels.value.single { it.engine.modelId == BundledDreamShaper.ID }
 }
 
 class Stage2SmokeTest {

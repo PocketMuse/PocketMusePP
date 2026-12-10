@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.ksp)
@@ -60,6 +61,10 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 val lcm = rootProject.file("assets/models/image/lcm-lora-sd15.safetensors")
 val taesd = rootProject.file("assets/models/image/taesd")
+val dreamShaper = rootProject.file("assets/models/image/dream-shaper8-lcm-hqq20")
+val dreamShaperHashes = Properties().apply {
+    file("src/main/assets/dreamshaper8.properties").inputStream().use { load(it) }
+}.let { hashes -> hashes.stringPropertyNames().associateWith { hashes.getProperty(it) } }
 val tokenizer = rootProject.file("external/to-mnn-rust/crates/runtime/assets/tokenizer")
 val validateConversionAssets by tasks.registering {
     val expected = mapOf(
@@ -70,11 +75,13 @@ val validateConversionAssets by tasks.registering {
         file("src/main/assets/sd15/graph.bin") to "4fdbf2fb1897534c444b292f30712c69b146d52f0ad6300de845e7833789e8e7",
         file("src/main/assets/sd15/manifest.json") to "feaa91cc80906e54cbc46511a31e0e8984e34585bfd2e2366af6d7fbc7c1fbe5"
     )
-    inputs.files(expected.keys)
+    val files = expected + dreamShaperHashes.mapKeys { dreamShaper.resolve(it.key) }
+    inputs.files(files.keys)
+    inputs.property("assetHashes", files.values.toList())
     val stamp = layout.buildDirectory.file("validated/sd15.sha256")
     outputs.file(stamp)
     doLast {
-        expected.forEach { (source, sha) ->
+        files.forEach { (source, sha) ->
             val digest = MessageDigest.getInstance("SHA-256")
             source.inputStream().use { input ->
                 val block = ByteArray(128 * 1024)
@@ -88,12 +95,16 @@ val validateConversionAssets by tasks.registering {
                 "Unexpected SHA-256 for $source"
             }
         }
-        stamp.get().asFile.writeText(expected.values.joinToString("\n"))
+        stamp.get().asFile.writeText(files.values.joinToString("\n"))
     }
 }
 val packageConverter by tasks.registering(Sync::class) {
     dependsOn(validateConversionAssets)
     from(lcm)
+    from(dreamShaper) {
+        include(dreamShaperHashes.keys)
+        into("dreamshaper8")
+    }
     from(taesd) { include("taesd_encoder.mnn", "taesd_decoder.mnn") }
     from(tokenizer.resolve("LICENSE")) { rename { "CLIP-LICENSE" } }
     into(layout.buildDirectory.dir("generated/converterAssets/sd15"))

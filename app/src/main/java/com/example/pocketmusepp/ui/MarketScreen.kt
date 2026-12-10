@@ -5,11 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,12 +23,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.example.pocketmusepp.R
+import com.example.pocketmusepp.Accent
+import com.example.pocketmusepp.DefaultModelBadge
 import com.example.pocketmusepp.Muted
+import com.example.pocketmusepp.Symbol
+import com.example.pocketmusepp.SymbolView
 import com.example.pocketmusepp.TextModel
 import com.example.pocketmusepp.download.TextModelState
 import com.example.pocketmusepp.download.TextStage
@@ -36,6 +43,7 @@ import com.example.pocketmusepp.auth.AuthOperation
 import com.example.pocketmusepp.auth.AuthState
 import com.example.pocketmusepp.catalog.*
 import com.example.pocketmusepp.download.InstallRequest
+import com.example.pocketmusepp.download.BundledDreamShaper
 import com.example.pocketmusepp.download.ModelInstall
 import com.example.pocketmusepp.download.Stage
 import com.example.pocketmusepp.download.progressText
@@ -46,6 +54,9 @@ private enum class MarketCategory(@get:StringRes val label: Int) {
     Image(R.string.market_image),
     Library(R.string.market_library)
 }
+
+private val TextStage.isInstallJob: Boolean
+    get() = this != TextStage.Checking && this != TextStage.Missing && this != TextStage.Ready
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,10 +78,10 @@ internal fun MarketScreen(
     onRemoveText: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var category by rememberSaveable { mutableStateOf(MarketCategory.Image) }
     val twoB: @Composable () -> Unit = {
         TextModelRow(textModels, canRemoveText, onDownloadText, onPauseText, onRemoveText)
     }
-    var category by rememberSaveable { mutableStateOf(MarketCategory.Image) }
     val galleryState = rememberLazyGridState()
     val catalog by viewModel.state.collectAsStateWithLifecycle()
     val canSubmit = authState is AuthState.Connected || authState is AuthState.Disconnected ||
@@ -100,12 +111,24 @@ internal fun MarketScreen(
             }
         }
         when (category) {
-            MarketCategory.Text -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-                item { Text("텍스트 모델", style = MaterialTheme.typography.titleMedium) }
-                item { BundledModelRow(onBundledDetails) }
-                item { twoB() }
+            MarketCategory.Text -> LazyColumn(Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                textModelSection(onBundledDetails, if (textModels.installed) twoB else null)
+                if (!textModels.installed) {
+                    item {
+                        val title = when (textModels.stage) {
+                            TextStage.Missing -> "다운로드 가능"
+                            TextStage.Checking -> "추가 모델"
+                            else -> "설치 작업"
+                        }
+                        LibraryHeading(title) { SymbolView(Symbol.Download, Accent) }
+                    }
+                    item(key = TextModel.TwoB.id) { twoB() }
+                }
             }
-            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, { detailId = it.id }, textModels.stage, twoB)
+            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, { detailId = it.id }, textModels.stage,
+                twoB, onBrowseImages = { category = MarketCategory.Image })
             MarketCategory.Image -> {
                 var selected by rememberSaveable { mutableStateOf<Long?>(null) }
                 catalog.models.firstOrNull { it.fileId == selected }?.let { checkpoint ->
@@ -133,35 +156,56 @@ internal fun MarketScreen(
     }
 }
 
+private fun LazyListScope.textModelSection(onBundledDetails: () -> Unit, twoB: (@Composable () -> Unit)?) {
+    item { LibraryHeading("텍스트 모델") { SymbolView(Symbol.Chat, Accent) } }
+    item { BundledModelRow(TextModel.Bundled.label, onBundledDetails) }
+    if (twoB != null) item(key = TextModel.TwoB.id) { twoB() }
+}
+
 @Composable
-private fun BundledModelRow(onDetails: () -> Unit) {
-    ListItem(headlineContent = { Text(TextModel.Bundled.label) }, supportingContent = { Text("내장 텍스트 모델") },
-        trailingContent = { Text("설치됨") }, modifier = Modifier.clickable(onClick = onDetails))
+private fun BundledModelRow(name: String, onDetails: () -> Unit) {
+    ListItem(headlineContent = { Text(name) }, supportingContent = { Text("앱에 포함된 모델") },
+        trailingContent = { DefaultModelBadge() },
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDetails))
 }
 
 @Composable
 private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> Unit, onDetails: (ModelInstall) -> Unit,
-    textStage: TextStage, twoB: @Composable () -> Unit) {
+    textStage: TextStage, twoB: @Composable () -> Unit, onBrowseImages: () -> Unit) {
     val (installed, jobs) = installs.partition { it.stage == Stage.Ready }
-    val textJob = textStage !in listOf(TextStage.Checking, TextStage.Missing, TextStage.Ready)
-    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        item { LibraryHeading("기기에 설치된 모델") }
-        item { BundledModelRow(onBundledDetails) }
-        if (textStage == TextStage.Ready) item { twoB() }
+    var showDreamShaper by rememberSaveable { mutableStateOf(false) }
+    if (showDreamShaper) AlertDialog(onDismissRequest = { showDreamShaper = false },
+        title = { Text(BundledDreamShaper.NAME) },
+        text = { Text("앱에 포함된 SD 1.5 이미지 모델이에요. LCM LoRA가 적용되어 있으며 처음 사용할 때 기기에 약 1.26 GB의 공간이 필요해요.") },
+        confirmButton = { TextButton(onClick = { showDreamShaper = false }) { Text("확인") } })
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        textModelSection(onBundledDetails, if (textStage == TextStage.Ready) twoB else null)
+        item {
+            LibraryHeading("이미지 모델") {
+                Icon(painterResource(R.drawable.ic_image), null, Modifier.size(20.dp), tint = Accent)
+            }
+        }
+        item(key = BundledDreamShaper.ID) { BundledModelRow(BundledDreamShaper.NAME) { showDreamShaper = true } }
         items(installed, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
-        if (jobs.isNotEmpty() || textJob) {
-            item { LibraryHeading("설치 작업") }
-            if (textJob) item { twoB() }
+        if (installed.isEmpty()) item {
+            TextButton(onClick = onBrowseImages, modifier = Modifier.fillMaxWidth()) { Text("이미지 모델 둘러보기") }
+        }
+        if (jobs.isNotEmpty() || textStage.isInstallJob) {
+            item { LibraryHeading("설치 작업") { SymbolView(Symbol.Download, Accent) } }
+            if (textStage.isInstallJob) item(key = TextModel.TwoB.id) { twoB() }
             items(jobs, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
         }
     }
 }
 
 @Composable
-private fun LibraryHeading(title: String) {
-    Text(title, Modifier.padding(horizontal = 8.dp, vertical = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall, color = Muted)
+private fun LibraryHeading(title: String, icon: @Composable () -> Unit) {
+    Row(Modifier.padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        icon()
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+    }
 }
 
 @Composable
@@ -169,7 +213,8 @@ private fun LibraryInstallRow(item: ModelInstall, onDetails: () -> Unit) {
     val context = LocalContext.current
     ListItem(headlineContent = { Text(item.request.modelName) },
         supportingContent = { Text("${item.request.versionName} · ${item.progressText(context)}") },
-        trailingContent = { InstallBadge(item) }, modifier = Modifier.clickable(onClick = onDetails))
+        trailingContent = { InstallBadge(item) },
+        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDetails))
 }
 
 @Composable

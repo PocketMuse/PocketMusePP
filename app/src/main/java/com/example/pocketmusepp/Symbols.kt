@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Delete, Chevron, Download, Bolt, Layers, Check, Clock, Retry, Drive, Close, Info, Share }
+internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Play, Delete, Chevron, Download, Bolt, Layers, Check, Clock, Retry, Drive, Close, Info, Share }
 
 @Composable
 internal fun SymbolButton(icon: Symbol, label: String, click: () -> Unit, enabled: Boolean = true,
@@ -60,6 +60,9 @@ internal fun SymbolView(icon: Symbol, tint: Color = TextMain) {
                 }
                 Symbol.Send -> { line(12f,20f,12f,4f); line(4f,12f,12f,4f); line(12f,4f,20f,12f) }
                 Symbol.Stop -> drawRoundRect(tint, Offset(5f,5f), Size(14f,14f), CornerRadius(2f))
+                Symbol.Play -> drawPath(Path().apply {
+                    moveTo(7f, 4f); lineTo(20f, 12f); lineTo(7f, 20f); close()
+                }, tint)
                 Symbol.Chevron -> { line(7f,10f,12f,15f); line(12f,15f,17f,10f) }
                 Symbol.Download -> {
                     line(12f,3f,12f,15f); line(7f,11f,12f,16f); line(12f,16f,17f,11f)

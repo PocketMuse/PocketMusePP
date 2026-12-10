@@ -1,6 +1,7 @@
 package com.example.pocketmusepp
 
 import android.app.Application
+import com.example.pocketmusepp.download.BundledDreamShaper
 import com.example.pocketmusepp.download.TextStage
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -89,7 +90,7 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
 
     fun send(text: String): Boolean {
         val useQ = BuildConfig.DEBUG && useHarness.value
-        val image = if (useQ) imageModels.value.find { it.engine.modelId == imageModelId.value } else null
+        val image = if (useQ) imageModels.value.selectedImage(imageModelId.value) else null
         val current = textModels.state.value
         if (current.stage == TextStage.Checking) return false
         val id = session.send(selected.value, text, useQ, image, current.selected) ?: return false
@@ -98,6 +99,9 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
         return true
     }
 }
+
+internal fun List<ImageSelection>.selectedImage(id: String?): ImageSelection =
+    find { it.engine.modelId == id } ?: first { it.engine.modelId == BundledDreamShaper.ID }
 
 // The application owns the one active inference and its writer. Activities only observe it.
 internal class ChatSession(
