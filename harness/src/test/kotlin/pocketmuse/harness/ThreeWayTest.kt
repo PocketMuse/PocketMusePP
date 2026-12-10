@@ -153,7 +153,7 @@ class ThreeWayTest {
                 if (ctx.stage == Stage.Router) Reply(if (mode == Mode.Img2Img) "EDIT" else "GENERATE",Finish.Stop)
                 else {
                     assertEquals(if (mode == Mode.Img2Img) Stage.Edit else Stage.Generate,ctx.stage)
-                    val strength = if (mode == Mode.Img2Img) "<parameter=strength>0.5</parameter>" else ""
+                    val strength = if (mode == Mode.Img2Img) "<parameter=strength>0.9</parameter>" else ""
                     Reply("<tool_call><function=${mode.tool}><parameter=prompt>red vase</parameter><parameter=steps>4</parameter>$strength</function></tool_call>",Finish.Stop)
                 }
             },images,config = profile("V"))

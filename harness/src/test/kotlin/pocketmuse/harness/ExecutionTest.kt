@@ -2,6 +2,7 @@ package pocketmuse.harness
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -39,15 +40,19 @@ class ExecutionTest {
         assertTrue(c.history.isEmpty())
     }
 
-    @Test fun policyOffersAndAcceptsOnlyConfiguredStrengths() {
-        val p = ExecutionPolicy(setOf(0.65))
+    @Test fun editPolicyOffersAndAcceptsOnlySupportedStrengths() {
+        val p = ExecutionPolicy()
         val input = byteArrayOf(1)
         val args = mapOf("prompt" to "scene", "steps" to "8")
         fun request(value: String) = p.validate(Call("edit_image", args + ("strength" to value)), 0u, input)
-        assertTrue(p.tools(true).toString().contains("0.65"))
-        assertSame(input, request("0.650").source)
-        assertThrows(IllegalArgumentException::class.java) { request("0.85") }
-        assertThrows(IllegalArgumentException::class.java) { request("0.65000000000000001") }
+        val parameters = p.tools(true, Mode.Img2Img).single().jsonObject.getValue("function")
+            .jsonObject.getValue("parameters").jsonObject
+        val strength = parameters.getValue("properties").jsonObject.getValue("strength").jsonObject
+        assertEquals(buildJsonArray { add(0.85); add(0.9) }, strength.getValue("enum"))
+        assertEquals(0.85, request("0.850").strength!!, 0.0)
+        assertEquals(0.9, request("0.9").strength!!, 0.0)
+        assertThrows(IllegalArgumentException::class.java) { request("0.5") }
+        assertThrows(IllegalArgumentException::class.java) { request("0.85000000000000001") }
     }
 
     @Test fun lostImageDoesNotAttachOlderPixelsOrMetadata() {

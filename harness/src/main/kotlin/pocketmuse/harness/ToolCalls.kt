@@ -39,8 +39,8 @@ internal object ToolCallParser {
 }
 
 /** Both the model's tool descriptions and runtime validation use these allowed values. */
-class ExecutionPolicy(strengths: Set<Double> = setOf(0.5, 0.85, 0.9)) {
-    private val strengths = strengths.toSet().also { require(it.isNotEmpty() && it.all { s -> s > 0 && s <= 1 }) }
+class ExecutionPolicy {
+    private val strengths = setOf(0.85, 0.9)
     private val steps = setOf(4, 6, 8)
 
     internal fun instructions(editable: Boolean) = buildString {
