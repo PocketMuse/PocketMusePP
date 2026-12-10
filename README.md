@@ -1,14 +1,15 @@
 # PocketMuse
 
-Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 채팅과 Civitai 모델 탐색을 제공하는 앱입니다.
+Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 채팅과 Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 제공하는 앱입니다.
 
 ## 빌드
 
 1. `external/to-mnn-rust` 서브모듈을 초기화합니다.
 2. `assets/models/llm/Qwen3.5-0.8B-MNN/`에 Qwen MNN 패키지를 둡니다. Gradle이 언어 모델, 비전 인코더, 토크나이저와 설정을 APK에 포함합니다.
-3. `external/to-mnn-rust/MNN_REVISION`이 지정한 커밋의 깨끗한 MNN 소스를 준비합니다. Windows에서 `.\scripts\build-android-mnn.ps1 -MnnSource <MNN 소스 경로>`를 실행하면 16 KB 페이지를 지원하는 arm64 라이브러리가 `external/to-mnn-rust/artifacts/native/aarch64-linux-android/`에 설치됩니다. Cargo 빌드 중 패키지 해시를 검증합니다.
-4. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
-5. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
+3. [LCM LoRA SD 1.5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/blob/cf2fced511dbe7e26c8d1d397e728fbab875db4b/pytorch_lora_weights.safetensors)를 `assets/models/image/lcm-lora-sd15.safetensors`에 둡니다. Gradle이 SHA-256을 확인하고 [SD 1.5 템플릿](app/src/main/assets/sd15)과 함께 APK에 포함합니다. `converter` 크레이트는 요청별 `ConversionOptions.hqq_iterations`를 지원해야 합니다.
+4. `external/to-mnn-rust/MNN_REVISION`이 지정한 커밋의 깨끗한 MNN 소스를 준비합니다. Windows에서 `.\scripts\build-android-mnn.ps1 -MnnSource <MNN 소스 경로>`를 실행하면 16 KB 페이지를 지원하는 arm64 라이브러리가 `external/to-mnn-rust/artifacts/native/aarch64-linux-android/`에 설치됩니다. Cargo 빌드 중 패키지 해시를 검증합니다.
+5. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
+6. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
 
 ## 대화와 모델
 
@@ -18,8 +19,24 @@ Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 �
 
 ## Market
 
-Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 기기에 포함된 Qwen 모델을 확인할 수 있습니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
+Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 기기에 포함된 Qwen 모델을 확인할 수 있습니다. Library 탭은 내장 모델과 설치된 이미지 모델, 진행 중이거나 중단된 설치 작업을 보여줍니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
 
-**Civitai 연결**을 누르면 브라우저에서 인증합니다. 로그인 후 계정 메뉴에서 사용자명을 확인하고 연결을 해제할 수 있습니다. 앱은 프로필 읽기 권한을 요청하고 Android Keystore 키로 세션을 암호화합니다. Civitai가 갱신 토큰을 발급하면 세션을 갱신하고, 액세스 토큰만 발급하면 만료 시 다시 연결합니다.
+**Civitai 연결**을 누르면 브라우저에서 인증합니다. 로그인 후 계정 메뉴에서 사용자명을 확인하고 연결을 해제할 수 있습니다. 앱은 모델 다운로드 권한(`ModelsRead`)을 요청하고 Android Keystore 키로 세션을 암호화합니다. Civitai가 갱신 토큰을 발급하면 세션을 갱신하고, 액세스 토큰만 발급하면 만료 시 다시 연결합니다.
+
+### 다운로드와 변환
+
+Market의 Image 카드에서 모델을 누르면 설치 설정 시트가 열립니다. LCM LoRA는 바로 선택할 수 있고, **고급 옵션**을 펼치면 HQQ 보정 횟수와 원본 보관 여부를 바꿀 수 있습니다. 보정 횟수는 0·5·10·15·20회 중 선택하며 기본값은 10회입니다. 0회도 초기 범위로 8비트 양자화를 수행합니다. 기본적으로 내장 LCM LoRA를 강도 1.0으로 병합하고 변환 성공 후 원본을 삭제합니다. **변환 후 원본 보관**을 켜면 원본을 유지합니다.
+
+**다운로드** 오른쪽에는 원본 보관 선택을 반영한 예상 설치 용량이 표시됩니다. 버튼을 누르면 선택한 옵션이 고정됩니다. 이전에 프로필 권한만 부여한 경우 계정을 다시 연결합니다. 앱은 한 번에 한 모델씩 내려받아 원본을 검증하고, 선택한 LoRA를 병합한 뒤 HQQ W8 B128로 변환합니다. 변환 중에는 원본과 약 1.26 GB의 출력, 처음 사용하는 경우 LoRA와 템플릿을 저장할 공간이 필요합니다.
+
+앱을 벗어나거나 화면을 꺼도 작업은 계속됩니다. Market 카드의 원형 배지로 진행 상태를 확인할 수 있습니다. 카드를 다시 누르면 설치 옵션과 진행률이 표시되며, 상세 시트나 진행 알림에서 실행 중인 작업을 취소할 수 있습니다. 알림 권한을 거부한 경우 Market에서 관리합니다. 운영체제가 서비스를 종료하면 다음 앱 복귀 시 미완료 단계를 다시 실행합니다. 미검증 전송은 처음부터 다시 받고, 변환 중단 시에는 검증된 원본으로 오프라인 재시도할 수 있습니다. 사용자가 취소한 작업은 **다시 시도**를 눌러야 실행됩니다.
+
+앱 전용 저장소의 `noBackupFilesDir/models/<작업 ID>/converted/`에 모델 세 파일과 템플릿 식별자를 보관합니다. Room에 결과 해시와 선택한 옵션이 등록된 뒤에만 원본을 정리합니다. 이미지 생성은 후속 단계입니다.
+
+### 변환 실기기 검증
+
+`-PisolatedInstallTest`를 붙여 디버그 APK와 계측 APK를 빌드하면 별도 패키지 `com.example.pocketmusepp.installcheck`를 사용합니다. 이 패키지의 앱 데이터 루트에 DreamShaper 8 pruned 체크포인트를 `test-checkpoint.safetensors`로 준비한 뒤 [InstallSmokeTest](app/src/androidTest/java/com/example/pocketmusepp/InstallSmokeTest.kt)를 실행합니다. 테스트는 로컬 파일을 모의 HTTP 응답으로 전송해 변환 중 취소를 확인합니다. 검증된 원본에서 시작하는 백그라운드 변환은 보정 0회·LCM 끔과 10회·LCM 켬 조합으로 PC 참조 해시와 비교합니다. 기기에는 원본과 테스트 결과를 보관할 여유 공간이 필요합니다.
+
+### 로그인 설정
 
 로그인 콜백은 `https://pocketmuse.github.io/oauth/callback/`입니다. 배포할 APK의 패키지명 `com.example.pocketmusepp`와 실제 서명 인증서의 SHA-256 지문을 Pages의 Digital Asset Links에 함께 등록해야 합니다. 빌드별 인증서는 `apksigner verify --print-certs`로, Android 12 이상 기기의 도메인 검증 결과는 `adb shell pm get-app-links com.example.pocketmusepp`로 확인합니다. [Pages 연결 설정](https://github.com/PocketMuse/PocketMuse.github.io/blob/main/.well-known/assetlinks.json) · [프로토타입 마켓](https://github.com/PocketMuse/PocketMusePrototype/blob/main/docs/Model-Market.md)

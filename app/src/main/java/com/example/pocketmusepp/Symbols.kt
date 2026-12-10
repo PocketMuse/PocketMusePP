@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Delete, Chevron }
+internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Delete, Chevron, Download, Bolt, Layers, Check, Clock, Retry, Drive, Close }
 
 @Composable
 internal fun SymbolButton(icon: Symbol, label: String, click: () -> Unit, enabled: Boolean = true,
@@ -49,6 +49,35 @@ internal fun SymbolView(icon: Symbol, tint: Color = TextMain) {
                 Symbol.Send -> { line(12f,20f,12f,4f); line(4f,12f,12f,4f); line(12f,4f,20f,12f) }
                 Symbol.Stop -> drawRoundRect(tint, Offset(5f,5f), Size(14f,14f), CornerRadius(2f))
                 Symbol.Chevron -> { line(7f,10f,12f,15f); line(12f,15f,17f,10f) }
+                Symbol.Download -> {
+                    line(12f,3f,12f,15f); line(7f,11f,12f,16f); line(12f,16f,17f,11f)
+                    line(4f,20f,20f,20f)
+                }
+                Symbol.Bolt -> drawPath(Path().apply {
+                    moveTo(14f,2f); lineTo(4f,14f); lineTo(11f,14f)
+                    lineTo(10f,22f); lineTo(20f,9f); lineTo(13f,9f); close()
+                }, tint, style = Stroke(1.6f))
+                Symbol.Layers -> {
+                    drawPath(Path().apply {
+                        moveTo(12f,3f); lineTo(22f,8f); lineTo(12f,13f); lineTo(2f,8f); close()
+                    }, tint, style = Stroke(1.6f))
+                    line(3f,13f,12f,18f); line(12f,18f,21f,13f)
+                    line(3f,17f,12f,22f); line(12f,22f,21f,17f)
+                }
+                Symbol.Close -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }
+                Symbol.Check -> { line(4f,12f,9f,17f); line(9f,17f,20f,6f) }
+                Symbol.Clock -> {
+                    drawCircle(tint, 9f, Offset(12f,12f), style = Stroke(1.6f))
+                    line(12f,6f,12f,12f); line(12f,12f,16f,14f)
+                }
+                Symbol.Retry -> {
+                    drawArc(tint, 215f, 290f, false, Offset(4f,4f), Size(16f,16f), style = Stroke(1.6f))
+                    line(4f,4f,4f,10f); line(4f,10f,10f,10f)
+                }
+                Symbol.Drive -> {
+                    drawRoundRect(tint, Offset(3f,5f), Size(18f,14f), CornerRadius(2f), style = Stroke(1.6f))
+                    line(4f,11f,20f,11f); line(15f,15f,17f,15f)
+                }
                 Symbol.New -> {
                     drawRoundRect(tint, Offset(3f,5f), Size(15f,16f), CornerRadius(3f), style = Stroke(1.6f))
                     line(11f,13f,20f,4f)

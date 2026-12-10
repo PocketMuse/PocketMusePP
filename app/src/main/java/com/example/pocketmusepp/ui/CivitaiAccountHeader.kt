@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,7 +30,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.pocketmusepp.R
@@ -68,31 +68,25 @@ internal fun CivitaiAccountHeader(
         else -> null
     }
     val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            stringResource(R.string.market_civitai_title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            stringResource(message),
-            modifier = Modifier.widthIn(max = 340.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (state is AuthState.Error) colors.error else colors.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (action == null) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-        } else {
-            Button(onClick = if (retryingSession) onRetry else onConnect) { Text(stringResource(action)) }
-            if (state is AuthState.Error && state.hasSession && state.operation != AuthOperation.Disconnect) {
-                TextButton(onClick = onDisconnect) { Text(stringResource(R.string.market_civitai_disconnect)) }
+    Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(12.dp))
+        .padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.market_civitai_title), modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(message), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state is AuthState.Error) colors.error else colors.onSurfaceVariant)
             }
+            if (action == null) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            } else {
+                TextButton(onClick = if (retryingSession) onRetry else onConnect) { Text(stringResource(action)) }
+            }
+        }
+        if (state is AuthState.Error && state.hasSession && state.operation != AuthOperation.Disconnect) {
+            TextButton(onClick = onDisconnect) { Text(stringResource(R.string.market_civitai_disconnect)) }
         }
     }
 }

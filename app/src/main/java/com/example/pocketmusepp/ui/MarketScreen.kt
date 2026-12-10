@@ -1,69 +1,48 @@
 package com.example.pocketmusepp.ui
 
-import android.text.format.Formatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import com.example.pocketmusepp.QWEN_LABEL
+import androidx.compose.ui.res.stringResource
 import com.example.pocketmusepp.R
+import com.example.pocketmusepp.Muted
+import com.example.pocketmusepp.QWEN_LABEL
+import com.example.pocketmusepp.SurfaceRaised
+import com.example.pocketmusepp.TextMain
+import com.example.pocketmusepp.auth.AuthOperation
 import com.example.pocketmusepp.auth.AuthState
-import com.example.pocketmusepp.catalog.CatalogCheckpoint
-import com.example.pocketmusepp.catalog.LoadStatus
-import com.example.pocketmusepp.catalog.MarketState
-import com.example.pocketmusepp.catalog.MarketViewModel
+import com.example.pocketmusepp.catalog.*
+import com.example.pocketmusepp.download.InstallRequest
+import com.example.pocketmusepp.download.ModelInstall
+import com.example.pocketmusepp.download.Stage
+import com.example.pocketmusepp.download.progressText
 import kotlinx.coroutines.flow.drop
 
 private enum class MarketCategory(@get:StringRes val label: Int) {
     Text(R.string.market_text),
-    Image(R.string.market_image)
+    Image(R.string.market_image),
+    Library(R.string.market_library)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,39 +54,62 @@ internal fun MarketScreen(
     onRetryAuth: () -> Unit,
     onDisconnect: () -> Unit,
     onBundledDetails: () -> Unit,
+    installs: List<ModelInstall>,
+    onInstall: (InstallRequest) -> Unit,
+    onCancel: (Long) -> Unit,
+    onRetry: (ModelInstall) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var category by rememberSaveable { mutableStateOf(MarketCategory.Image) }
     val galleryState = rememberLazyGridState()
-    val colors = MaterialTheme.colorScheme
+    val catalog by viewModel.state.collectAsStateWithLifecycle()
+    val canSubmit = authState is AuthState.Connected || authState is AuthState.Disconnected ||
+        authState == AuthState.ReauthenticationRequired || authState == AuthState.Error(AuthOperation.Login)
+    var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    installs.firstOrNull { it.id == detailId }?.let { item ->
+        val thumbnail = catalog.models.firstOrNull { it.modelVersionId == item.request.modelVersionId &&
+            it.fileId == item.request.fileId }?.thumbnailUrl
+        InstallDetailsSheet(item, thumbnail, canSubmit || item.sourceHash != null,
+            onClose = { detailId = null },
+            onCancel = { onCancel(item.id) }, onRetry = { detailId = null; onRetry(item) })
+    }
 
     Column(modifier) {
-        SecondaryTabRow(
-            selectedTabIndex = category.ordinal,
-            modifier = Modifier.padding(top = 8.dp),
-            containerColor = Color.Transparent
-        ) {
-            MarketCategory.entries.forEach { item ->
-                Tab(
-                    selected = item == category,
-                    onClick = { category = item },
-                    text = { Text(stringResource(item.label)) },
-                    selectedContentColor = colors.onSurface,
-                    unselectedContentColor = colors.onSurfaceVariant
-                )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            MarketCategory.entries.forEach { tab ->
+                val selected = tab == category
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 6.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) SurfaceRaised else Color.Transparent)
+                    .selectable(selected, role = Role.Tab, onClick = { category = tab })
+                    .padding(horizontal = 8.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
+                    Text(stringResource(tab.label), style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) TextMain else Muted)
+                }
             }
         }
         when (category) {
             MarketCategory.Text -> Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text("내 모델", style = MaterialTheme.typography.titleMedium)
-                ListItem(headlineContent = { Text(QWEN_LABEL) }, trailingContent = { Text("설치됨") },
-                    modifier = Modifier.clickable(onClick = onBundledDetails))
+                Text("텍스트 모델", style = MaterialTheme.typography.titleMedium)
+                BundledModelRow(onBundledDetails)
             }
+            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, onDetails = { detailId = it.id })
             MarketCategory.Image -> {
-                val catalog by viewModel.state.collectAsStateWithLifecycle()
+                var selected by rememberSaveable { mutableStateOf<Long?>(null) }
+                catalog.models.firstOrNull { it.fileId == selected }?.let { checkpoint ->
+                    DownloadSheet(checkpoint, authState, canSubmit,
+                        onClose = { selected = null }) {
+                        selected = null
+                        onInstall(it)
+                    }
+                }
                 LaunchedEffect(viewModel) { viewModel.start() }
                 ImageGallery(
                     catalog = catalog,
+                    installs = installs,
+                    onDetails = { detailId = it.id },
+                    onSelect = { selected = it.fileId },
                     gridState = galleryState,
                     onPrefetch = viewModel::prefetch,
                     onLoadMore = viewModel::loadMore,
@@ -121,8 +123,46 @@ internal fun MarketScreen(
 }
 
 @Composable
+private fun BundledModelRow(onDetails: () -> Unit) {
+    ListItem(headlineContent = { Text(QWEN_LABEL) }, supportingContent = { Text("내장 텍스트 모델") },
+        trailingContent = { Text("설치됨") }, modifier = Modifier.clickable(onClick = onDetails))
+}
+
+@Composable
+private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> Unit, onDetails: (ModelInstall) -> Unit) {
+    val (installed, jobs) = installs.partition { it.stage == Stage.Ready }
+    LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        item { LibraryHeading("기기에 설치된 모델") }
+        item { BundledModelRow(onBundledDetails) }
+        items(installed, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
+        if (jobs.isNotEmpty()) {
+            item { LibraryHeading("설치 작업") }
+            items(jobs, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
+        }
+    }
+}
+
+@Composable
+private fun LibraryHeading(title: String) {
+    Text(title, Modifier.padding(horizontal = 8.dp, vertical = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.titleSmall, color = Muted)
+}
+
+@Composable
+private fun LibraryInstallRow(item: ModelInstall, onDetails: () -> Unit) {
+    val context = LocalContext.current
+    ListItem(headlineContent = { Text(item.request.modelName) },
+        supportingContent = { Text("${item.request.versionName} · ${item.progressText(context)}") },
+        trailingContent = { InstallBadge(item) }, modifier = Modifier.clickable(onClick = onDetails))
+}
+
+@Composable
 private fun ImageGallery(
     catalog: MarketState,
+    installs: List<ModelInstall>,
+    onSelect: (CatalogCheckpoint) -> Unit,
+    onDetails: (ModelInstall) -> Unit,
     gridState: LazyGridState,
     onPrefetch: () -> Unit,
     onLoadMore: () -> Unit,
@@ -156,7 +196,12 @@ private fun ImageGallery(
     ) {
         item(key = "civitai-account", span = { GridItemSpan(maxLineSpan) }) { header() }
         items(catalog.models, key = { it.modelId }) { checkpoint ->
-            CheckpointCard(checkpoint)
+            val item = installs.firstOrNull {
+                it.request.modelVersionId == checkpoint.modelVersionId && it.request.fileId == checkpoint.fileId
+            }
+            CheckpointCard(checkpoint, item) {
+                if (item == null) onSelect(checkpoint) else onDetails(item)
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             CatalogFooter(catalog, onLoadMore)
@@ -199,56 +244,6 @@ private fun CatalogFooter(catalog: MarketState, onLoadMore: () -> Unit) {
         }
         if (action != null) {
             TextButton(onClick = onLoadMore) { Text(stringResource(action)) }
-        }
-    }
-}
-
-@Composable
-private fun CheckpointCard(checkpoint: CatalogCheckpoint) {
-    val size = Formatter.formatShortFileSize(LocalContext.current, (checkpoint.sizeKB * 1024).toLong())
-    val scrim = Color.Black.copy(alpha = 0.76f)
-    Box(
-        Modifier.fillMaxWidth().aspectRatio(3f / 4f)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_image),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.Center).size(32.dp)
-        )
-        AsyncImage(
-            model = checkpoint.thumbnailUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Column(Modifier.align(Alignment.BottomCenter)) {
-            Spacer(
-                Modifier.fillMaxWidth().height(32.dp)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, scrim)))
-            )
-            Column(
-                Modifier.fillMaxWidth().background(scrim).padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    checkpoint.modelName,
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    checkpoint.versionName,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(size, color = Color.White, style = MaterialTheme.typography.bodySmall)
-            }
         }
     }
 }

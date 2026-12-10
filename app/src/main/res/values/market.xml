@@ -1,6 +1,7 @@
 <resources>
     <string name="market_text">Text</string>
     <string name="market_image">Image</string>
+    <string name="market_library">Library</string>
     <string name="market_catalog">SD 1.5 Checkpoints</string>
     <string name="market_civitai_title">Civitai 액세스</string>
     <string name="market_civitai_description">Civitai 계정을 연결하면 여기에서 계정 정보를 확인할 수 있어요.</string>
@@ -26,4 +27,7 @@
     <string name="market_end">모든 모델을 확인했습니다.</string>
     <string name="market_retry">다시 시도</string>
     <string name="market_load_more">더 불러오기</string>
+    <string name="download_permission_missing">모델 다운로드 권한을 확인하지 못해 다운로드를 시작하지 않았어요.</string>
+    <string name="download_login_cancelled">인증이 취소되어 다운로드를 시작하지 않았어요.</string>
+    <string name="download_login_failed">Civitai 인증에 실패해 다운로드를 시작하지 못했어요. 다시 시도해 주세요.</string>
 </resources>
