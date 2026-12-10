@@ -61,7 +61,9 @@ internal class InstallRunner(
             Files.deleteIfExists(partial.toPath())
             if (staging.exists() && !staging.deleteRecursively()) throw DownloadFailure(DownloadError.FileWrite)
             if (output.exists() && (item.outputFiles != null || !hasExpectedLayout(output))) {
-                if (!output.deleteRecursively()) throw DownloadFailure(DownloadError.FileWrite)
+                app.computeGate.run {
+                    if (!output.deleteRecursively()) throw DownloadFailure(DownloadError.FileWrite)
+                }
                 save(item.copy(outputFiles = null))
             }
             if (!output.isDirectory) {
@@ -91,8 +93,10 @@ internal class InstallRunner(
                     Files.move(partial.toPath(), source.toPath(), ATOMIC_MOVE)
                 }
                 stage(Stage.Converting)
-                converter.convert(source, output, item.request, job) { written, total ->
-                    stage(Stage.Converting, written, total)
+                app.computeGate.run {
+                    converter.convert(source, output, item.request, job) { written, total ->
+                        stage(Stage.Converting, written, total)
+                    }
                 }
             }
             stage(Stage.Registering)
@@ -114,20 +118,20 @@ internal class InstallRunner(
             }
         }
     }
+}
 
-    private fun hasExpectedLayout(output: File): Boolean {
-        val identity = output.resolve("template.sha256")
-        return identity.isFile && identity.length() == 64L && identity.readText() == TEMPLATE_ID &&
-            outputSizes.all { (name, size) -> output.resolve(name).let { it.isFile && it.length() == size } }
-    }
+internal fun hasExpectedLayout(output: File): Boolean {
+    val identity = output.resolve("template.sha256")
+    return identity.isFile && identity.length() == 64L && identity.readText() == TEMPLATE_ID &&
+        outputSizes.all { (name, size) -> output.resolve(name).let { it.isFile && it.length() == size } }
+}
 
-    private fun verifiedOutput(output: File, job: Job): String {
-        if (!hasExpectedLayout(output)) throw DownloadFailure(DownloadError.Output)
-        val result = JSONObject().put("template", TEMPLATE_ID)
-        for ((name, size) in outputSizes) {
-            val file = output.resolve(name)
-            result.put(name, JSONObject().put("bytes", size).put("sha256", file.sha256(job)))
-        }
-        return result.toString()
+internal fun verifiedOutput(output: File, job: Job, checkStop: () -> Unit = {}): String {
+    if (!hasExpectedLayout(output)) throw DownloadFailure(DownloadError.Output)
+    val result = JSONObject().put("template", TEMPLATE_ID)
+    for ((name, size) in outputSizes) {
+        val file = output.resolve(name)
+        result.put(name, JSONObject().put("bytes", size).put("sha256", file.sha256(job, checkStop)))
     }
+    return result.toString()
 }

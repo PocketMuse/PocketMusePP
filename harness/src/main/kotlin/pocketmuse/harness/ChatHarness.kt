@@ -11,21 +11,23 @@ import kotlinx.coroutines.flow.*
  */
 class ChatHarness(
     language: LanguageEngine,
-    private val images: ImageEngine,
+    private val images: ImageEngine? = null,
     policy: ExecutionPolicy = ExecutionPolicy(),
     config: HarnessConfig = HarnessConfig(Architecture.Flat),
 ) {
     private val planner = TurnPlanner(language, policy, config)
     private val busy = AtomicBoolean()
 
-    fun execute(conversation: Conversation, user: String, stop: StopSignal = StopSignal()): Flow<HarnessEvent> = flow {
+    /** Snapshot the host-selected engine for this turn. A missing engine only blocks image calls. */
+    fun execute(conversation: Conversation, user: String, stop: StopSignal = StopSignal(),
+        imageEngine: ImageEngine? = images): Flow<HarnessEvent> = flow {
         if (!busy.compareAndSet(false, true)) {
             emit(Failed("Another request is running"))
             return@flow
         }
         try {
             emit(RequestStarted)
-            runTurn(conversation, user, stop)
+            runTurn(conversation, user, stop, imageEngine)
                 .catch { e -> if (e is Error) throw e else emit(if (stop.cancelled) Cancelled else Failed(e.message ?: e.javaClass.simpleName)) }
                 .collect { emit(it) }
         } finally {
@@ -33,7 +35,7 @@ class ChatHarness(
         }
     }.buffer(0).flowOn(Dispatchers.IO)
 
-    private fun runTurn(c: Conversation, user: String, stop: StopSignal): Flow<HarnessEvent> = flow {
+    private fun runTurn(c: Conversation, user: String, stop: StopSignal, images: ImageEngine?): Flow<HarnessEvent> = flow {
         require(user.isNotBlank()) { "Empty user message" }
         stop.commit { c.append(TextMessage(Role.User, user)) }
         val decision = planner.decide(c, stop)
@@ -49,6 +51,7 @@ class ChatHarness(
             val request = (decision as Decision.Image).request
             emit(ToolCallStarted(request))
             check(!stop.cancelled) { "Cancelled" }
+            checkNotNull(images) { "No image model selected" }
             val data = images.generate(request, stop) { update ->
                 if (!stop.cancelled) emit(when (update) {
                     is ImageUpdate.Progress -> ImageProgress(update)

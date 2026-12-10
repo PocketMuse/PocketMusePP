@@ -3,10 +3,34 @@ package com.example.pocketmusepp.download
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.example.pocketmusepp.PocketMuseApp
+import com.example.pocketmusepp.ImageRuntime
+import com.example.pocketmusepp.AndroidImageEngine
+import com.example.pocketmusepp.ImageSelection
+import java.io.File
+import java.io.IOException
+import org.json.JSONException
+import org.json.JSONObject
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+internal fun ModelInstall.lcmOutput(root: File): File? {
+    if (stage != Stage.Ready || !request.lcm || outputFiles == null) return null
+    val dir = root.resolve("models/$id/converted")
+    return try {
+        val registered = JSONObject(outputFiles)
+        dir.takeIf {
+            registered.getString("template") == TEMPLATE_ID && hasExpectedLayout(dir) &&
+                outputSizes.all { (name, bytes) -> registered.getJSONObject(name).getLong("bytes") == bytes &&
+                    registered.getJSONObject(name).getString("sha256").length == 64 }
+        }
+    } catch (_: JSONException) {
+        null
+    } catch (_: IOException) {
+        null
+    }
+}
 
 internal class ModelInstalls(
     private val app: PocketMuseApp,
@@ -14,6 +38,22 @@ internal class ModelInstalls(
     private val scope: CoroutineScope
 ) {
     val items = dao.observe().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val runtime = ImageRuntime(app)
+    val imageModels = items.map { installs ->
+        installs.mapNotNull { item ->
+            item.lcmOutput(app.noBackupFilesDir) ?: return@mapNotNull null
+            ImageSelection("${item.request.modelName} ${item.request.versionName}",
+                AndroidImageEngine(runtime, item.id) { stop ->
+                    val current = dao.get(item.id)
+                    val output = current?.lcmOutput(app.noBackupFilesDir)
+                    check(output != null && current.outputFiles == verifiedOutput(output, currentCoroutineContext().job) {
+                        check(!stop.cancelled)
+                    }) { "설치된 LCM 모델을 확인할 수 없어요. Market의 Library에서 확인해 주세요." }
+                    output
+                })
+        }
+    }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
+
     private val runner = InstallRunner(app, dao)
     private val serial = Mutex()
     private var active: Pair<Long, Job>? = null

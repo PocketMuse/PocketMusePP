@@ -1,6 +1,6 @@
 # PocketMuse Windows Chat Harness
 
-Windows 프로토타이핑은 Stage 1-C에서 종료했다. **권장 실험 구성은 5방향 계층형 Q**다. Android 앱의 기본 동작은 변경하지 않았다.
+Windows 프로토타이핑은 Stage 1-C에서 종료했다. **권장 실험 구성은 5방향 계층형 Q**다. Android의 기본 채팅은 스트리밍을 유지하며 디버그에서만 Q를 켤 수 있다.
 
 | 실험 | 결과와 원시 데이터 |
 | --- | --- |
@@ -85,7 +85,7 @@ python -B harness/eval/stage1c/results.py harness/eval/stage1c/runs/validation-Q
 
 ## 권장 실험 구성 Q
 
-[고정된 Q 프로필](src/main/kotlin/pocketmuse/harness/cli/Experiment.kt)에서 같은 Qwen3.5-0.8B가 먼저 요청을 분류한 뒤 선택된 Handler가 한 번 응답한다. Windows에서는 호출마다 새 프로세스에서 모델을 로드하고 해제한다. Router의 내부 라벨과 Planner 명령은 일반 대화 이력에 추가하지 않는다.
+[고정된 Q 프로필](src/main/kotlin/pocketmuse/harness/TurnPlanner.kt)에서 같은 Qwen3.5-0.8B가 먼저 요청을 분류한 뒤 선택된 Handler가 한 번 응답한다. Windows에서는 호출마다 새 프로세스에서 모델을 로드하고 해제한다. Router의 내부 라벨과 Planner 명령은 일반 대화 이력에 추가하지 않는다.
 
 | 역할 | 전달하는 입력 | 허용 출력과 상한 |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ Vision이나 Edit에서 원본을 읽을 수 없으면 Clarify로 전환한다. 
 
 재사용할 경계는 [LanguageEngine·ImageEngine·StopSignal·HarnessEvent](src/main/kotlin/pocketmuse/harness/Engines.kt), [대화와 이미지 데이터](src/main/kotlin/pocketmuse/harness/Conversation.kt), 위의 실행 정책이다. `LanguageEngine.respond`는 세션 해제 후 응답과 종료 사유를 반환한다. `ImageEngine.generate`는 완료·중단 시 워커 정리를 마치고 진행 및 프리뷰를 순서대로 전달한다. JVM의 프로세스 실행기와 평가 CLI는 Windows 전용으로 남긴다.
 
-| 대상 | 통합 시 필요한 작업 |
+| 대상 | Android 구현 |
 | --- | --- |
 | [PocketMuseApp.kt](../app/src/main/java/com/example/pocketmusepp/PocketMuseApp.kt) | 앱 수명 동안 공유하는 ChatHarness에 Android 언어·이미지 엔진을 연결하고 ChatSession에 주입 |
 | [ChatSession.kt](../app/src/main/java/com/example/pocketmusepp/ChatSession.kt) | 앱 소유 실행기와 StopSignal, 화면 회전·백그라운드·화면 꺼짐, 단일 요청 상태 연결 |
@@ -118,4 +118,4 @@ Vision이나 Edit에서 원본을 읽을 수 없으면 Clarify로 전환한다. 
 | [앱 Rust 의존성](../app/native/Cargo.toml), [앱 Gradle](../app/build.gradle.kts) | 설치된 LCM 모델을 선택하는 ImageEngine과 TAESD 자산·JNI 패키징. JVM CLI 코드는 앱에 포함하지 않도록 코어와 데스크톱 실행기 소스 분리 |
 | [ChatPane.kt](../app/src/main/java/com/example/pocketmusepp/ChatPane.kt) | 전체 이미지 이력, 최신 프리뷰 교체, 진행·종료 상태 표시 |
 
-Android 구현과 기기 검증은 진행하지 않았다. 추후 통합 시에는 JNI 세션을 연 스레드에서 추론과 해제를 마치고 대화 저장·복원이 기존 첨부와 호환되는지 확인해야 한다. 회전 중 중복 실행, 백그라운드·화면 꺼짐 취소, 재시작 후 미완료 응답과 최신 이미지 복원은 실제 arm64 기기에서 검증할 항목이다.
+Android는 `:harness`의 `androidCore` JAR만 의존한다. 앱은 저장 이력으로 요청마다 임시 Conversation을 만들고 선택된 ImageEngine을 execute에 전달한다. Windows CLI의 기본 Flat, Q 프롬프트, 샘플링 및 평가 데이터는 그대로다. 계층형 텍스트 응답의 끝에 잘린 도구 태그가 붙어도 사용자에게 보내지 않도록 기존 파서의 부분 태그 검사를 적용했다. [Android 실행·검증 기록](../docs/stage2/README.md)

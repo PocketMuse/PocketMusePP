@@ -8,7 +8,20 @@ data class Reply(val text: String, val finish: Finish, val tokens: Int = 0, val 
 class StopSignal {
     @Volatile var cancelled = false
         private set
-    @Synchronized fun cancel() { cancelled = true }
+    private var listener: (() -> Unit)? = null
+
+    @Synchronized fun cancel() {
+        if (cancelled) return
+        cancelled = true
+        listener?.invoke()
+    }
+
+    /** One active operation per request. Clearing waits for an in-flight callback before native release. */
+    @Synchronized fun onCancel(action: (() -> Unit)?) {
+        check(action == null || listener == null)
+        listener = action
+        if (cancelled) action?.invoke()
+    }
     @Synchronized internal fun commit(action: () -> Unit) {
         check(!cancelled) { "Cancelled" }
         action()

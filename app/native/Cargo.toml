@@ -9,6 +9,8 @@ crate-type = ["cdylib"]
 [dependencies]
 converter = { path = "../../external/to-mnn-rust/crates/converter" }
 jni = "0.21.1"
+runtime = { path = "../../external/to-mnn-rust/crates/runtime" }
+png = "0.18"
 llm = { path = "../../external/to-mnn-rust/crates/llm" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

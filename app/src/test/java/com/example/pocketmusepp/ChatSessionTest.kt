@@ -1,6 +1,9 @@
 package com.example.pocketmusepp
 
+import pocketmuse.harness.*
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,7 +49,7 @@ class ChatSessionTest {
                 val session = ChatSession(store) { _, stop -> flow {
                     emit(GenerationEvent.Text("부분 응답"))
                     releaseWorker.await()
-                    emit(GenerationEvent.End(stop.get()))
+                    emit(GenerationEvent.End(stop.cancelled))
                 } }
                 session.state.first { it.ready }
                 assertNull(session.send(null, "   "))
@@ -197,6 +200,135 @@ class ChatSessionTest {
                 val last = store.load().chats.single().messages.last()
                 assertEquals(ReplyStatus.failed, last.status)
                 assertEquals("모델 오류", last.error)
+            }
+        }
+    }
+
+    @Test fun qStopsDuringEitherLanguageStageAndRejectsUnselectedImages() = runBlocking {
+        withTimeout(10000) {
+            withContext(main) {
+                for (stage in listOf(Stage.Router, Stage.Generate, null)) {
+                    val entered = CompletableDeferred<Unit>()
+                    val release = CompletableDeferred<Unit>()
+                    val language = LanguageEngine { ctx, _ ->
+                        if (ctx.stage == stage) {
+                            entered.complete(Unit)
+                            release.await()
+                        }
+                        Reply(if (ctx.stage == Stage.Router) "GENERATE" else
+                            "<tool_call><function=generate_image><parameter=prompt>red boat</parameter>" +
+                                "<parameter=steps>4</parameter></function></tool_call>", Finish.Stop)
+                    }
+                    val session = ChatSession(store, harness = ChatHarness(language, config = HarnessConfig.Q)) { _, _ ->
+                        error("unexpected streaming")
+                    }
+                    session.state.first { it.ready }
+                    val id = checkNotNull(session.send(null, "draw", true))
+                    if (stage != null) {
+                        entered.await()
+                        session.stop()
+                        assertTrue(session.state.value.stopping)
+                        assertNull(session.send(id, "overlap"))
+                        release.complete(Unit)
+                    }
+                    val reply = session.state.first { it.activeId == null }.chats.first { it.id == id }.messages.last()
+                    assertEquals(if (stage == null) ReplyStatus.failed else ReplyStatus.stopped, reply.status)
+                    if (stage == null) assertTrue(reply.error!!.contains("Market"))
+                    assertNull(reply.image)
+                    assertEquals("", reply.text)
+                }
+            }
+        }
+    }
+
+    @Test fun qCommitsOnlyFinishedImagesAndKeepsTheGateDuringCancellation() = runBlocking {
+        withTimeout(15000) {
+            withContext(main) {
+                val gate = ComputeGate()
+                val returning = CompletableDeferred<Unit>()
+                val stages = mutableListOf<Stage>()
+                var action = "GENERATE"
+                var calls = 0
+                var inLanguage = false
+                val language = LanguageEngine { ctx, _ ->
+                    inLanguage = true
+                    stages += ctx.stage
+                    try {
+                        val text = when (ctx.stage) {
+                            Stage.Router -> action
+                            Stage.Chat -> "hello"
+                            Stage.Clarify -> "missing"
+                            Stage.Edit -> "<tool_call><function=edit_image><parameter=prompt>blue sky</parameter>" +
+                                "<parameter=steps>6</parameter><parameter=strength>0.85</parameter></function></tool_call>"
+                            else -> "<tool_call><function=generate_image><parameter=prompt>red boat</parameter>" +
+                                "<parameter=steps>4</parameter></function></tool_call>"
+                        }
+                        Reply(text, Finish.Stop)
+                    } finally { inLanguage = false }
+                }
+                val selected = ImageSelection("DreamShaper 8", object : ImageEngine {
+                    override val modelId = "7"
+                    override suspend fun generate(request: ImageRequest, stop: StopSignal,
+                        report: suspend (ImageUpdate) -> Unit): ImageData {
+                        check(!inLanguage)
+                        calls++
+                        if (calls == 2) check(request.source!!.contentEquals(byteArrayOf(1)))
+                        if (calls == 3) error("decoder error")
+                        if (calls == 4) {
+                            report(ImageUpdate.Preview(byteArrayOf(9)))
+                            report(ImageUpdate.Progress("decoding", 0, 1))
+                            returning.await()
+                            report(ImageUpdate.Preview(byteArrayOf(10)))
+                        }
+                        return ImageData { byteArrayOf(calls.toByte()) }
+                    }
+                })
+                val session = ChatSession(store, gate, ChatHarness(language, config = HarnessConfig.Q)) { _, _ ->
+                    error("streaming path")
+                }
+                session.state.first { it.ready }
+                val id = checkNotNull(session.send(null, "draw", true, selected))
+                suspend fun done() = session.state.first { it.activeId == null }.chats.first { it.id == id }
+                val first = done()
+                assertEquals(listOf(Stage.Router, Stage.Generate), stages)
+                assertEquals(first.seed, first.messages.last().image!!.metadata.seed)
+                assertEquals("", first.messages.last().text)
+                action = "EDIT"
+                session.send(id, "edit", true, selected)
+                val edited = done()
+                val ref = edited.messages.last().image!!
+                assertEquals(0.85, ref.metadata.strength)
+                assertEquals(Mode.Img2Img, ref.metadata.mode)
+                assertEquals(first.seed, ref.metadata.seed)
+                assertEquals(2, edited.messages.count { it.image != null })
+                session.send(id, "failed edit", true, selected)
+                assertEquals(ReplyStatus.failed, done().messages.last().status)
+                session.send(id, "cancel edit", true, selected)
+                val frame = session.state.first { it.frame?.phase == "VAE 최종 디코딩 중" }.frame!!
+                assertArrayEquals(byteArrayOf(9), frame.preview)
+                session.stop()
+                val converter = launch(start = CoroutineStart.UNDISPATCHED) { gate.run { check(returning.isCompleted) } }
+                assertFalse(converter.isCompleted)
+                assertNull(session.send(null, "duplicate"))
+                returning.complete(Unit)
+                assertEquals(ReplyStatus.stopped, done().messages.last().status)
+                converter.join()
+                assertNull(session.state.value.frame)
+                assertEquals(ref.metadata, store.snapshot(store.load().chats.single()).latestImage!!.metadata)
+                action = "CHAT"
+                session.send(id, "hello", true, selected)
+                assertEquals("hello", done().messages.last().text)
+                assertTrue(store.cache.file(id, edited.messages.last().id).delete())
+                action = "EDIT"
+                session.send(id, "lost", true, selected)
+                assertEquals("missing", done().messages.last().text)
+                assertEquals(Stage.Clarify, stages.last())
+                session.send(null, "other conversation", true, selected)
+                val other = session.state.first { it.activeId == null }.chats.first { it.id != id }
+                assertEquals("missing", other.messages.last().text)
+                assertNull(store.snapshot(other).latestImage)
+                assertEquals(4, calls)
+                assertFalse(store.load().chats.any { c -> c.messages.any { it.text.contains("<tool_call>") } })
             }
         }
     }

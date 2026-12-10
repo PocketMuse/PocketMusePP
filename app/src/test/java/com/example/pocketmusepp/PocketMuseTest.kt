@@ -31,10 +31,38 @@ class PocketMuseTest {
         compose.onNode(hasSetTextAction()).performTextInput("보낼 내용")
         compose.onNodeWithText("Market").performClick()
         compose.onNodeWithText("Text").performClick()
-        compose.onNodeWithText("내 모델").assertIsDisplayed()
+        compose.onNodeWithText("텍스트 모델").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Chat").performClick()
         compose.onNode(hasSetTextAction() and hasText("보낼 내용")).assertIsDisplayed()
+    }
+
+    @Test fun screenOffStopsAChatWaitingForConversion() {
+        val app = compose.activity.application as PocketMuseApp
+        val session = app.session
+        compose.waitUntil(5000) { session.state.value.ready }
+        kotlinx.coroutines.runBlocking {
+            app.computeGate.run {
+                compose.runOnIdle {
+                    checkNotNull(session.send(null, "pending", useQ = true))
+                    app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+                }
+                compose.waitUntil(5000) {
+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                    session.state.value.activeId == null
+                }
+                org.junit.Assert.assertEquals(ReplyStatus.stopped, session.state.value.chats.first().messages.last().status)
+            }
+        }
+    }
+
+    @Test fun automaticExecutionIsExplicitAndSurvivesRotation() {
+        compose.onNodeWithText("이미지 · 꺼짐").performClick()
+        compose.onNodeWithText("Q 자동 실행 (실험)").performClick()
+        compose.onNodeWithText("Market에서 LCM을 켜고 모델을 설치해 주세요.").assertIsDisplayed()
+        compose.onNodeWithText("닫기").performClick()
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("이미지 모델 선택").assertIsDisplayed()
     }
 
     @Test fun switchingConversationsRestoresEachDraft() {

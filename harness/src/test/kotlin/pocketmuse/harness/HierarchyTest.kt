@@ -79,6 +79,17 @@ class HierarchyTest {
         }
     }
 
+    @Test fun qNeverPublishesTruncatedToolMarkupAsChat() = runBlocking {
+        val c = Conversation()
+        val h = ChatHarness(LanguageEngine { ctx, _ ->
+            Reply(if (ctx.stage == Stage.Router) "CHAT" else "Which? <tool_ca", Finish.Stop)
+        }, unused, config = HarnessConfig.Q)
+        val events = h.execute(c, "question").toList()
+        assertTrue(events.last() is Failed)
+        assertFalse(events.any { it is TextDelta })
+        assertEquals(listOf(TextMessage(Role.User, "question")), c.history)
+    }
+
     @Test fun invalidRouterNeverRunsHandler() = runBlocking {
         for (reply in listOf(Reply("GENERATE now",Finish.Stop),Reply("EDIT",Finish.Limit))) {
             val h = ChatHarness(LanguageEngine { ctx, _ -> assertEquals(Stage.Router,ctx.stage); reply },

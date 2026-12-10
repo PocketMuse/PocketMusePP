@@ -19,8 +19,8 @@ data class ImageMetadata(
 data class ImageMessage(val metadata: ImageMetadata, val data: ImageData) : Message
 
 /** In-memory history owned by one harness. A fresh conversation draws its seed once. */
-class Conversation(val seed: UInt = Random.nextInt().toUInt()) {
-    private val messages = mutableListOf<Message>()
+class Conversation(val seed: UInt = Random.nextInt().toUInt(), history: List<Message> = emptyList()) {
+    private val messages = history.toMutableList()
     val history: List<Message> get() = synchronized(messages) { messages.toList() }
     val latestImage: ImageMessage? get() = synchronized(messages) { messages.findLast { it is ImageMessage } as ImageMessage? }
     internal fun append(message: Message) { synchronized(messages) { messages.add(message) } }
@@ -29,7 +29,8 @@ class Conversation(val seed: UInt = Random.nextInt().toUInt()) {
 
 /** The one image, if present, belongs to the latest image response and accompanies the final user turn. */
 data class Context(val system: String, val tools: JsonArray, val turns: List<TextMessage>, val image: ByteArray?,
-    val stage: Stage = Stage.Flat, val limit: Int = stage.limit, val sampling: Sampling = Sampling.Greedy)
+    val stage: Stage = Stage.Flat, val limit: Int = stage.limit, val sampling: Sampling = Sampling.Greedy,
+    val packageThinking: Boolean = false)
 
 internal fun ImageMessage?.pixels(): ByteArray? = try {
     this?.data?.read()?.takeIf { it.isNotEmpty() }
@@ -52,3 +53,7 @@ internal fun Conversation.context(policy: ExecutionPolicy): Context {
     }
     return Context(policy.instructions(bytes != null), policy.tools(bytes != null), turns, bytes)
 }
+
+/** Escape engine-reserved markers in text before attaching explicit image parts. */
+fun literalText(text: String): String = text.replace("<img>", "&lt;img>")
+    .replace("<audio>", "&lt;audio>").replace("<video>", "&lt;video>").replace("<|", "&lt;|")

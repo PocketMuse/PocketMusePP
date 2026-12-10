@@ -1,5 +1,8 @@
 package com.example.pocketmusepp
 
+import kotlin.random.Random
+import pocketmuse.harness.*
+import pocketmuse.harness.Conversation as HarnessConversation
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,6 +30,7 @@ internal data class ChatMessage(
     val createdAt: Instant = Instant.now(),
     val modelId: String? = if (role == "assistant") MODEL else null,
     val error: String? = null,
+    val image: CachedImage? = null,
 )
 
 internal data class Conversation(
@@ -35,6 +39,7 @@ internal data class Conversation(
     val id: String = UUID.randomUUID().toString(),
     val createdAt: Instant = Instant.now(),
     val updatedAt: Instant = createdAt,
+    val seed: UInt = Random.nextInt().toUInt(),
 ) {
     fun withReply(reply: ChatMessage) = copy(
         messages = messages.dropLast(1) + reply,
@@ -47,7 +52,18 @@ internal fun titleFrom(text: String): String {
     return line.substring(0, line.offsetByCodePoints(0, minOf(48, line.codePointCount(0, line.length))))
 }
 
-internal class ConversationStore(private val root: File) {
+internal class ConversationStore(private val root: File, val cache: ImageCache = ImageCache(root.resolve(".cache"))) {
+    /** A disposable input snapshot. Only ChatSession commits the turn to the persisted history. */
+    fun snapshot(chat: Conversation) = HarnessConversation(chat.seed, chat.messages.mapNotNull { message ->
+        val image = message.image
+        when {
+            image != null && message.status == ReplyStatus.completed ->
+                ImageMessage(image.metadata, ImageData { cache.read(chat.id, message.id, image) })
+            message.text.isBlank() -> null
+            else -> TextMessage(if (message.role == "user") Role.User else Role.Assistant, message.text)
+        }
+    })
+
     private val deleted = File(root, ".deleted")
     data class History(val chats: List<Conversation>, val unreadable: Int, val unsavedRecoveries: Int)
 
@@ -60,14 +76,15 @@ internal class ConversationStore(private val root: File) {
             val file = File(dir, "conversation.json")
             if (!file.isFile) continue
             try {
-                val chat = decode(JSONObject(file.readText()))
+                val json = JSONObject(file.readText())
+                val chat = decode(json)
                 require(chat.id == dir.name && UUID.fromString(chat.id).toString() == dir.name)
                 val recovered = chat.messages.map {
                     if (it.status == ReplyStatus.generating) it.copy(status = ReplyStatus.interrupted) else it
                 }
                 val restored = chat.copy(messages = recovered)
                 chats += restored
-                if (restored != chat) {
+                if (restored != chat || !json.has("seed")) {
                     try {
                         save(restored)
                     } catch (_: IOException) {
@@ -84,7 +101,7 @@ internal class ConversationStore(private val root: File) {
     fun delete(id: String) {
         require(UUID.fromString(id).toString() == id)
         val dir = File(root, id)
-        if (!dir.exists()) return
+        if (!dir.exists()) return cache.delete(id)
         Files.createDirectories(deleted.toPath())
         val retired = File(deleted, id)
         Files.move(dir.toPath(), retired.toPath(), ATOMIC_MOVE)
@@ -94,6 +111,9 @@ internal class ConversationStore(private val root: File) {
     @OptIn(ExperimentalPathApi::class)
     private fun purge(dir: File) {
         try {
+            if (runCatching { UUID.fromString(dir.name).toString() }.getOrNull() == dir.name) {
+                cache.delete(dir.name)
+            }
             dir.toPath().deleteRecursively()
         } catch (_: IOException) {
             // The conversation is already removed atomically. Retry cleanup on next load.
@@ -133,6 +153,7 @@ internal class ConversationStore(private val root: File) {
         put("schemaVersion", 1)
         put("id", chat.id)
         put("title", chat.title)
+        put("seed", chat.seed.toLong())
         put("createdAt", chat.createdAt.toString())
         put("updatedAt", chat.updatedAt.toString())
         put("messages", JSONArray(chat.messages.map { message ->
@@ -145,6 +166,13 @@ internal class ConversationStore(private val root: File) {
                 put("createdAt", message.createdAt.toString())
                 put("modelId", message.modelId)
                 put("error", message.error)
+                message.image?.let { ref ->
+                    val m = ref.metadata
+                    put("image", JSONObject().put("messageId", m.messageId).put("modelId", m.modelId)
+                        .put("modelName", ref.modelName).put("prompt", m.prompt).put("seed", m.seed.toLong())
+                        .put("steps", m.steps).put("strength", m.strength).put("generationMode", m.mode.name)
+                        .put("sha256", ref.sha256))
+                }
             }
         }))
     }
@@ -153,6 +181,7 @@ internal class ConversationStore(private val root: File) {
         require(json.getInt("schemaVersion") == 1)
         val list = json.getJSONArray("messages")
         return Conversation(
+            seed = if (json.has("seed")) json.get("seed").toString().toUInt() else Random.nextInt().toUInt(),
             id = json.getString("id"), title = json.getString("title"),
             createdAt = Instant.parse(json.getString("createdAt")),
             updatedAt = Instant.parse(json.getString("updatedAt")),
@@ -165,6 +194,13 @@ internal class ConversationStore(private val root: File) {
                     status = if (item.has("status")) ReplyStatus.valueOf(item.getString("status")) else null,
                     modelId = if (item.has("modelId")) item.getString("modelId") else null,
                     attachments = List(paths.length()) { paths.getString(it) },
+                    image = item.optJSONObject("image")?.let { image ->
+                        CachedImage(ImageMetadata(image.getInt("messageId"), image.getString("modelId"),
+                            image.getString("prompt"), image.get("seed").toString().toUInt(), image.getInt("steps"),
+                            if (image.has("strength")) image.getDouble("strength") else null,
+                            Mode.valueOf(image.getString("generationMode"))),
+                            image.getString("modelName"), image.getString("sha256"))
+                    },
                     error = if (item.has("error")) item.getString("error") else null,
                 )
             },

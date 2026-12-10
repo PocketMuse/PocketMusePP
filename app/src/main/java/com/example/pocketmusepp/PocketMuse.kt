@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,7 +95,9 @@ internal fun PocketMuse(
                             Tab.Chat -> {
                                 val draft by model.draft.collectAsStateWithLifecycle()
                                 ChatPane(chat, state, draft, model::editDraft, onSend = model::send,
-                                    onStop = model.session::stop, onModel = { details = true })
+                                    onStop = model.session::stop, onModel = { details = true }) {
+                                    if (BuildConfig.DEBUG) ImageModelPicker(model) { tab = Tab.Market }
+                                }
                             }
                             Tab.Gallery -> Column(Modifier.fillMaxSize().padding(24.dp)) {
                                 Text("Gallery", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
@@ -127,7 +130,7 @@ private fun ChatModelPicker(onDismiss: () -> Unit) {
         containerColor = Panel,
         text = {
             Column(Modifier.selectableGroup()) {
-                // The bundled Qwen model is the only inference target.
+                // Qwen remains the only text model.
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SurfaceRaised)
                         .selectable(selected = true, role = Role.RadioButton, onClick = onDismiss)
@@ -199,7 +202,7 @@ internal fun History(state: SessionState, selected: String?, onClose: () -> Unit
             groups.forEach { (label, chats) ->
                 item(key = label) { Text(label, Modifier.padding(top = 20.dp, bottom = 8.dp), color = Muted, fontSize = 13.sp) }
                 items(chats, key = { it.id }) { chat ->
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    Row(Modifier.fillMaxWidth().testTag("history-${chat.id}").clip(RoundedCornerShape(10.dp))
                         .background(if (chat.id == selected) SurfaceRaised else Color.Transparent)
                         .clickable { onSelect(chat.id) }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -216,4 +219,51 @@ internal fun History(state: SessionState, selected: String?, onClose: () -> Unit
             }
         }
     }
+}
+
+@Composable
+private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) {
+    val enabled by model.useHarness.collectAsStateWithLifecycle()
+    val selected by model.imageModelId.collectAsStateWithLifecycle()
+    val models by model.imageModels.collectAsStateWithLifecycle()
+    var open by rememberSaveable { mutableStateOf(false) }
+    val current = models.find { it.engine.modelId == selected }
+    Row(Modifier.weight(1f, fill = false).clip(CircleShape).background(SurfaceRaised)
+        .clickable { open = true }.heightIn(min = 44.dp).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        SymbolView(Symbol.Layers, if (enabled) Accent else Muted)
+        Spacer(Modifier.width(6.dp))
+        Text(if (enabled) current?.name ?: "이미지 모델 선택" else "이미지 · 꺼짐",
+            Modifier.weight(1f, fill = false), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SymbolView(Symbol.Chevron, Muted)
+    }
+    if (open) AlertDialog(onDismissRequest = { open = false }, containerColor = Panel,
+        title = { Text("이미지 모델") },
+        text = {
+            LazyColumn {
+                item {
+                    Row(Modifier.fillMaxWidth().selectable(enabled, role = Role.Switch,
+                        onClick = { model.enableHarness(!enabled) }), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Q 자동 실행 (실험)", Modifier.weight(1f))
+                        Switch(checked = enabled, onCheckedChange = null)
+                    }
+                    Text("요청을 잘못 이해해 이미지를 만들거나 직전 그림을 수정할 수 있어요. 그림은 임시로만 보관돼요.",
+                        color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+                    if (enabled && models.isEmpty()) Text("Market에서 LCM을 켜고 모델을 설치해 주세요.")
+                }
+                if (enabled) items(models, key = { it.engine.modelId }) { item ->
+                    val chosen = item.engine.modelId == selected
+                    Row(Modifier.fillMaxWidth().testTag("image-model-${item.engine.modelId}")
+                        .selectable(chosen, role = Role.RadioButton, onClick = {
+                            model.chooseImage(item.engine.modelId)
+                            open = false
+                        }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(item.name, Modifier.weight(1f))
+                        RadioButton(chosen, onClick = null)
+                    }
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = { open = false; market() }) { Text("Market 열기") } },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("닫기") } })
 }

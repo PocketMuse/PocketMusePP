@@ -1,16 +1,18 @@
 mod conversion;
+mod image;
 
 use jni::JNIEnv;
-use jni::objects::{JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jlong};
-use llm::{Event, FinishReason, LoadOptions, Message, Part, Role, Session, Thinking};
+use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+use jni::sys::{jboolean, jint};
+use llm::{Event, FinishReason, LoadOptions, Message, Part, Role, Sampling, Session, Thinking};
 use serde::Deserialize;
-use std::{fs, ops::ControlFlow};
+use std::{fs, num::NonZeroU32, ops::ControlFlow};
 
 #[derive(Deserialize)]
 struct Turn {
     role: String,
     text: String,
+    #[serde(default)]
     images: Vec<String>,
 }
 
@@ -21,48 +23,38 @@ fn fail(env: &mut JNIEnv, error: impl ToString) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_example_pocketmusepp_NativeChat_open(
-    mut env: JNIEnv,
-    _: JClass,
-    config: JString,
-) -> jlong {
-    let result = (|| -> Result<_, Box<dyn std::error::Error>> {
-        let path: String = env.get_string(&config)?.into();
-        let session = Session::load(
-            path,
-            LoadOptions {
-                thinking: Thinking::Disabled,
-                ..Default::default()
-            },
-        )?;
-        Ok(Box::into_raw(Box::new(session)) as jlong)
-    })();
-    result.unwrap_or_else(|error| {
-        fail(&mut env, error);
-        0
-    })
-}
-
-#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_example_pocketmusepp_NativeChat_generate(
     mut env: JNIEnv,
     _: JClass,
-    handle: jlong,
+    config: JString,
     payload: JString,
+    image: JByteArray,
+    limit: jint,
+    greedy: jboolean,
+    package_thinking: jboolean,
     observer: JObject,
-) -> jboolean {
-    let result = (|| -> Result<bool, Box<dyn std::error::Error>> {
+) -> jint {
+    let result = (|| -> Result<_, Box<dyn std::error::Error>> {
+        let path: String = env.get_string(&config)?.into();
+        let limit = NonZeroU32::new(limit.try_into()?);
         let json: String = env.get_string(&payload)?.into();
         let turns: Vec<Turn> = serde_json::from_str(&json)?;
-        let images = turns
+        let mut images = turns
             .iter()
             .map(|turn| turn.images.iter().map(fs::read).collect())
             .collect::<Result<Vec<Vec<Vec<u8>>>, _>>()?;
+        if !image.is_null() {
+            images
+                .last_mut()
+                .ok_or("Missing user turn")?
+                .push(env.convert_byte_array(image)?);
+        }
         let messages = turns
             .iter()
             .zip(&images)
             .map(|(turn, images)| {
                 let role = match turn.role.as_str() {
+                    "system" => Role::System,
                     "user" => Role::User,
                     "assistant" => Role::Assistant,
                     _ => return Err("Unexpected conversation role"),
@@ -72,10 +64,24 @@ pub extern "system" fn Java_com_example_pocketmusepp_NativeChat_generate(
                 Ok(Message { role, parts })
             })
             .collect::<Result<Vec<_>, _>>()?;
-        // The private Kotlin worker opens, uses and closes this handle on one thread.
-        let session = unsafe { (handle as *mut Session).as_mut() }.ok_or("Closed session")?;
+        // The stack owns the thread-affine session through callbacks and all error paths.
+        let mut session = Session::load(
+            path,
+            LoadOptions {
+                thinking: if package_thinking != 0 {
+                    Thinking::Package
+                } else {
+                    Thinking::Disabled
+                },
+                sampling: if greedy != 0 {
+                    Sampling::Greedy
+                } else {
+                    Sampling::Package
+                },
+            },
+        )?;
         let mut callback_error = None;
-        let response = session.generate(&messages, None, |event| {
+        let response = session.generate(&messages, limit, |event| {
             let mut notify = || -> jni::errors::Result<bool> {
                 if let Event::Text(text) = event {
                     env.with_local_frame(2, |env| -> jni::errors::Result<()> {
@@ -103,24 +109,14 @@ pub extern "system" fn Java_com_example_pocketmusepp_NativeChat_generate(
         if let Some(error) = callback_error {
             return Err(error.into());
         }
-        Ok(response.reason == FinishReason::Cancelled)
+        Ok(match response.reason {
+            FinishReason::Stop => 0,
+            FinishReason::TokenLimit => 1,
+            FinishReason::Cancelled => 2,
+        })
     })();
     result.unwrap_or_else(|error| {
         fail(&mut env, error);
-        false
-    }) as jboolean
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_example_pocketmusepp_NativeChat_close(
-    _: JNIEnv,
-    _: JClass,
-    handle: jlong,
-) {
-    if handle != 0 {
-        // Called once by the owning worker after its last generate call returns.
-        unsafe {
-            drop(Box::from_raw(handle as *mut Session));
-        }
-    }
+        -1
+    })
 }

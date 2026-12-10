@@ -1,0 +1,24 @@
+{"input":"Draw a watercolor of one red sailboat on a quiet lake at sunrise."}
+{"stage":"Router","finish":"Stop","raw":"GENERATE","image":false}
+{"stage":"Generate","finish":"Stop","raw":"<tool_call>\n<function=generate_image>\n<parameter=prompt>\nA serene watercolor painting of a red sailboat resting on a quiet lake at sunrise. The boat is painted in vibrant shades of crimson and orange, with a dark blue hull. The water reflects the warm, soft light of the rising sun, creating a shimmering reflection on the surface. The scene is peaceful, with gentle ripples in the water and a small cluster of trees silhouetted against the bright horizon. The overall style is a delicate watercolor, with soft brushstrokes and a dreamy atmosphere.\n<\/parameter>\n<parameter=steps>\n6\n<\/parameter>\n<\/function>\n<\/tool_call>","image":false}
+{"status":"completed","mode":"Txt2Img","seed":1502730644,"images":1}
+{"input":"방금 이미지에 무엇이 보이는지 설명해 줘. 새로 그리지 마."}
+{"stage":"Router","finish":"Stop","raw":"CHAT","image":false}
+{"stage":"Chat","finish":"Stop","raw":"현재 이미지에 보이는 것은 **파란 하늘과 붉은 구름**입니다. 새로 그리지 마.","image":false}
+{"status":"completed","seed":1502730644,"images":1}
+{"input":"Change the red sail to blue. Keep the same boat, lake and watercolor style."}
+{"stage":"Router","finish":"Stop","raw":"EDIT","image":false}
+{"stage":"Edit","finish":"Stop","raw":"<tool_call>\n<function=edit_image>\n<parameter=prompt>\nA serene watercolor painting of a blue sailboat resting on a quiet lake at sunrise. The boat is painted in vibrant shades of blue and orange, with a dark blue hull. The water reflects the warm, soft light of the rising sun, creating a shimmering reflection on the surface. The scene is peaceful, with gentle ripples in the water and a small cluster of trees silhouetted against the bright horizon. The overall style is a delicate watercolor, with soft brushstrokes and a dreamy atmosphere.\n<\/parameter>\n<parameter=steps>\n6\n<\/parameter>\n<parameter=strength>0.9\n<\/parameter>\n<\/function>\n<\/tool_call>","image":false}
+{"status":"completed","mode":"Img2Img","seed":1502730644,"images":2}
+{"input":"안녕! 2 더하기 3은 얼마야?"}
+{"stage":"Router","finish":"Stop","raw":"CHAT","image":false}
+{"stage":"Chat","finish":"Stop","raw":"2 + 3 = 5","image":false}
+{"status":"completed","seed":1502730644,"images":2}
+{"input":"이제 새 이미지로, 흰 바탕에 노란 레몬 두 개를 그려줘."}
+{"stage":"Router","finish":"Stop","raw":"GENERATE","image":false}
+{"stage":"Generate","finish":"Stop","raw":"<tool_call>\n<function=generate_image>\n<parameter=prompt>\nA fresh lemon with two yellow lemon slices on a white background.\n<\/parameter>\n<parameter=steps>\n4\n<\/parameter>\n<\/function>\n<\/tool_call>","image":false}
+{"status":"completed","mode":"Txt2Img","seed":1502730644,"images":3}
+{"input":"가장 최근 이미지 말고 첫 번째 돛단배 그림을 다시 수정해 줘."}
+{"stage":"Router","finish":"Stop","raw":"EDIT","image":false}
+{"stage":"Edit","finish":"Stop","raw":"<tool_call>\n<function=edit_image>\n<parameter=prompt>\nA fresh lemon with two yellow lemon slices on a white background.\n<\/parameter>\n<parameter=steps>\n4\n<\/parameter>\n<parameter=strength>0.9\n<\/parameter>\n<\/function>\n<\/tool_call>","image":false}
+{"status":"completed","mode":"Img2Img","seed":1502730644,"images":4}

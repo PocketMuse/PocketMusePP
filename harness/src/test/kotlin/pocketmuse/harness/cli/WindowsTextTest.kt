@@ -2,6 +2,7 @@ package pocketmuse.harness.cli
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import pocketmuse.harness.literalText
 
 class WindowsTextTest {
     @Test fun historyIsRepresentedAsLiteralTextAroundActualImageParts() {

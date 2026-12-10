@@ -1,6 +1,12 @@
 package com.example.pocketmusepp
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,7 +33,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, onDraftChange: (String) -> Unit,
     onSend: (String) -> Boolean,
-    onStop: () -> Unit, onModel: () -> Unit) {
+    onStop: () -> Unit, onModel: () -> Unit, imageControls: @Composable RowScope.() -> Unit = {}) {
     val busy = state.activeId != null
     val ownsReply = busy && chat?.id == state.activeId
     val canCompose = state.ready && !busy && chat?.id !in state.deleting
@@ -38,16 +44,19 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
                 Text("PocketMuse", Modifier.align(Alignment.Center), fontSize = 42.sp,
                     fontFamily = FontFamily.Serif, color = Muted.copy(alpha = .65f), letterSpacing = (-1.2).sp)
             } else key(chat.id) {
-                Transcript(chat)
+                Transcript(chat, state.frame.takeIf { ownsReply })
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
-            Row(Modifier.clip(CircleShape).background(SurfaceRaised).clickable(onClick = onModel)
-                .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SymbolView(Symbol.Chat)
-                Spacer(Modifier.width(6.dp))
-                Text("Qwen", fontSize = 14.sp)
-                SymbolView(Symbol.Chevron, Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(CircleShape).background(SurfaceRaised).clickable(onClick = onModel)
+                    .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SymbolView(Symbol.Chat)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Qwen", fontSize = 14.sp)
+                    SymbolView(Symbol.Chevron, Muted)
+                }
+                imageControls()
             }
             Spacer(Modifier.height(9.dp))
             val hint = when {
@@ -88,7 +97,7 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
 }
 
 @Composable
-private fun Transcript(chat: Conversation) {
+private fun Transcript(chat: Conversation, frame: ImageFrame?) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = chat.messages.size)
     var follow by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
@@ -96,7 +105,7 @@ private fun Transcript(chat: Conversation) {
             if (scrolling) follow = !more
         }
     }
-    LaunchedEffect(chat.messages.size, chat.messages.lastOrNull()?.text?.length) {
+    LaunchedEffect(chat.messages.size, chat.messages.lastOrNull()?.text?.length, frame != null) {
         if (follow && chat.messages.isNotEmpty()) {
             list.scrollToItem(chat.messages.size)
         }
@@ -112,8 +121,10 @@ private fun Transcript(chat: Conversation) {
                         Text(message.text, Modifier.background(if (user) Bubble else Panel, RoundedCornerShape(17.dp))
                             .padding(horizontal = 14.dp, vertical = 10.dp), fontSize = 16.sp, lineHeight = 24.sp)
                     }
+                    val live = frame.takeIf { message.status == ReplyStatus.generating }
+                    if (live != null || message.image != null) ChatImage(chat.id, message, live)
                     val label = when (message.status) {
-                        ReplyStatus.generating -> if (message.text.isEmpty()) "답변 준비 중…" else null
+                        ReplyStatus.generating -> live?.phase ?: if (message.text.isEmpty()) "답변 준비 중…" else null
                         ReplyStatus.interrupted, ReplyStatus.stopped -> "생성 중단됨"
                         ReplyStatus.failed -> "생성 오류 · " + (message.error ?: "모델을 실행할 수 없어요.")
                         else -> null
@@ -123,5 +134,31 @@ private fun Transcript(chat: Conversation) {
             }
         }
         item(key = "end") { Spacer(Modifier.height(1.dp)) }
+    }
+}
+
+@Composable
+private fun ChatImage(chatId: String, message: ChatMessage, frame: ImageFrame?) {
+    val ref = message.image
+    val header = frame?.header ?: ref?.let { imageHeader(it.modelName, it.metadata.steps, it.metadata.mode) } ?: return
+    Text(header, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
+    val app = LocalContext.current.applicationContext as PocketMuseApp
+    var missing by remember(ref) { mutableStateOf(false) }
+    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, ref, frame?.preview) {
+        val decoded = withContext(Dispatchers.IO) {
+            val bytes = frame?.preview ?: ref?.let { app.imageCache.read(chatId, message.id, it) }
+            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+        }
+        missing = ref != null && decoded == null
+        value = decoded
+    }
+    Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f)
+        .clip(RoundedCornerShape(17.dp)).background(Panel), contentAlignment = Alignment.Center) {
+        val current = bitmap
+        when {
+            current != null -> Image(current, if (ref == null) "생성 중 미리보기" else "생성 이미지", Modifier.fillMaxSize())
+            missing -> Text("캐시가 없어 이미지를 표시할 수 없어요.", color = Muted, modifier = Modifier.padding(16.dp))
+            else -> CircularProgressIndicator(Modifier.size(28.dp))
+        }
     }
 }

@@ -1,19 +1,20 @@
 # PocketMuse
 
-Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 채팅과 Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 제공하는 앱입니다.
+Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 채팅과 Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 제공하는 앱입니다. 디버그 빌드에서는 설치한 LCM 모델로 채팅 안에서 그림을 만들고 수정할 수 있습니다.
 
 ## 빌드
 
 1. `external/to-mnn-rust` 서브모듈을 초기화합니다.
 2. `assets/models/llm/Qwen3.5-0.8B-MNN/`에 Qwen MNN 패키지를 둡니다. Gradle이 언어 모델, 비전 인코더, 토크나이저와 설정을 APK에 포함합니다.
 3. [LCM LoRA SD 1.5](https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/blob/cf2fced511dbe7e26c8d1d397e728fbab875db4b/pytorch_lora_weights.safetensors)를 `assets/models/image/lcm-lora-sd15.safetensors`에 둡니다. Gradle이 SHA-256을 확인하고 [SD 1.5 템플릿](app/src/main/assets/sd15)과 함께 APK에 포함합니다. `converter` 크레이트는 요청별 `ConversionOptions.hqq_iterations`를 지원해야 합니다.
-4. `external/to-mnn-rust/MNN_REVISION`이 지정한 커밋의 깨끗한 MNN 소스를 준비합니다. Windows에서 `.\scripts\build-android-mnn.ps1 -MnnSource <MNN 소스 경로>`를 실행하면 16 KB 페이지를 지원하는 arm64 라이브러리가 `external/to-mnn-rust/artifacts/native/aarch64-linux-android/`에 설치됩니다. Cargo 빌드 중 패키지 해시를 검증합니다.
-5. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
-6. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
+4. `assets/models/image/taesd/`에 Stage 1의 `taesd_encoder.mnn`과 `taesd_decoder.mnn`을 두고, [고정 CLIP 토크나이저](external/to-mnn-rust/crates/runtime/assets/tokenizer/README.md)를 준비합니다. [자산 출처와 필수 SHA-256](docs/stage2/README.md#빌드-자산)을 확인하세요.
+5. `external/to-mnn-rust/MNN_REVISION`이 지정한 커밋의 깨끗한 MNN 소스를 준비합니다. Windows에서 `.\scripts\build-android-mnn.ps1 -MnnSource <MNN 소스 경로>`를 실행하면 16 KB 페이지를 지원하는 arm64 라이브러리가 `external/to-mnn-rust/artifacts/native/aarch64-linux-android/`에 설치됩니다. Cargo 빌드 중 패키지 해시를 검증합니다.
+6. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
+7. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
 
 ## Windows Chat Harness
 
-Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 프로필은 **Q**입니다. 새 독립 입력 24건에서 최종 행동은 18건, 응답 내용과 명시된 파라미터까지 맞은 것은 5건이었습니다. 사용자가 과거 그림을 지정해도 최신 그림을 수정할 수 있어 Android 자동 실행에는 채택하지 않았습니다.
+Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 프로필은 **Q**입니다. 새 독립 입력 24건에서 최종 행동은 18건, 응답 내용과 명시된 파라미터까지 맞은 것은 5건이었습니다. 사용자가 과거 그림을 지정해도 최신 그림을 수정할 수 있어 Android의 자동 실행은 개발용 실험으로만 제공합니다.
 
 [하네스 실행·테스트·평가 방법](harness/README.md) · [Q 구조와 선정 근거](harness/README.md#권장-실험-구성-q) · [최종 회귀 기록](harness/eval/closeout/README.md) · [Android 재사용 범위](harness/README.md#android-통합-시-재사용할-인터페이스와-변경-지점)
 
@@ -21,7 +22,18 @@ Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 
 
 첫 메시지를 보내면 앱이 내장 모델을 내부 저장소에 준비합니다. 답변은 Rust/MNN 워커가 생성하고 Compose 화면은 `StateFlow`로 변경을 관찰합니다. 한 번에 한 요청을 실행합니다. 앱이 백그라운드로 가거나 화면이 꺼지면 진행 중인 생성을 중지합니다.
 
-대화는 `filesDir/conversations/<UUID>/conversation.json`에 저장합니다. 스트리밍 중에는 주기적으로 체크포인트를 기록하고 완료·중지 시 마지막 내용을 저장합니다. 다음 실행에서 끝나지 않은 응답은 중단 상태로 복구합니다. 탭이나 대화를 전환하면 작성 중인 메시지는 해당 대화의 초안으로 유지됩니다. 이미지 입력 경로는 대화 폴더 안의 `attachments/`를 사용합니다. 사진 선택 UI와 이미지 생성은 후속 단계입니다.
+대화는 `filesDir/conversations/<UUID>/conversation.json`에 저장합니다. 스트리밍 중에는 주기적으로 체크포인트를 기록하고 완료·중지 시 마지막 내용을 저장합니다. 다음 실행에서 끝나지 않은 응답은 중단 상태로 복구합니다. 탭이나 대화를 전환하면 작성 중인 메시지는 해당 대화의 초안으로 유지됩니다. 이미지 입력 경로는 대화 폴더 안의 `attachments/`를 사용합니다. 외부 사진 선택 UI는 제공하지 않습니다.
+
+### Android 이미지 실험
+
+1. 디버그 앱의 **Market → Image**에서 LCM LoRA를 켜고 모델을 설치합니다. **Library**에서 설치 완료를 확인합니다.
+2. **Chat → 이미지 · 꺼짐**을 누르고 **Q 자동 실행 (실험)**을 켠 뒤 사용할 모델을 선택합니다. 모델 선택은 다음 요청부터 적용됩니다. 일반 배포 빌드에서는 이 기능을 켤 수 없습니다.
+3. 대화창에서 새 그림이나 직전 그림의 수정·설명을 요청합니다. 실험을 끄면 기본 채팅이 다시 텍스트를 스트리밍합니다. Q는 도구 호출과 텍스트를 구분한 후 답변 전체를 한 번에 표시합니다.
+4. 생성 중에는 같은 자리에 TAESD 미리보기가 교체됩니다. 마지막 스텝 뒤 VAE 디코딩까지 끝나야 최종 그림이 됩니다. 중지 버튼을 누른 뒤 엔진이 반환될 때까지 다음 전송은 잠깁니다.
+
+그림은 채팅에 누적됩니다. **앱 캐시에서 파일이 사라질 수 있습니다.** 대화와 생성 정보는 남고 사라진 최신 그림은 설명하거나 수정할 수 없습니다. 이전 그림으로 자동 대체하지 않습니다. 대화를 삭제하면 해당 캐시도 정리합니다. 갤러리 저장과 내보내기는 지원하지 않습니다.
+
+**주의** Q가 그림을 보지 않고 설명하거나 엉뚱한 그림을 수정할 수 있습니다. [실기기 재현 사례와 검증 범위](docs/stage2/README.md)를 확인하세요. 기본 실행은 CPU이며 OpenCL 테스트 빌드는 `-PimageOpenCL`을 추가합니다.
 
 ## Market
 
@@ -37,7 +49,7 @@ Market의 Image 카드에서 모델을 누르면 설치 설정 시트가 열립�
 
 앱을 벗어나거나 화면을 꺼도 작업은 계속됩니다. Market 카드의 원형 배지로 진행 상태를 확인할 수 있습니다. 카드를 다시 누르면 설치 옵션과 진행률이 표시되며, 상세 시트나 진행 알림에서 실행 중인 작업을 취소할 수 있습니다. 알림 권한을 거부한 경우 Market에서 관리합니다. 운영체제가 서비스를 종료하면 다음 앱 복귀 시 미완료 단계를 다시 실행합니다. 미검증 전송은 처음부터 다시 받고, 변환 중단 시에는 검증된 원본으로 오프라인 재시도할 수 있습니다. 사용자가 취소한 작업은 **다시 시도**를 눌러야 실행됩니다.
 
-앱 전용 저장소의 `noBackupFilesDir/models/<작업 ID>/converted/`에 모델 세 파일과 템플릿 식별자를 보관합니다. Room에 결과 해시와 선택한 옵션이 등록된 뒤에만 원본을 정리합니다. 이미지 생성은 후속 단계입니다.
+앱 전용 저장소의 `noBackupFilesDir/models/<작업 ID>/converted/`에 모델 세 파일과 템플릿 식별자를 보관합니다. Room에 결과 해시와 선택한 옵션이 등록된 뒤에만 원본을 정리합니다. 추론과 HQQ 변환은 같은 연산 잠금을 사용합니다. 네트워크 전송은 채팅과 병행할 수 있습니다.
 
 ### 변환 실기기 검증
 

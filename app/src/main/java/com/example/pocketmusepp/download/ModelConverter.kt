@@ -35,12 +35,13 @@ internal class ConversionObserver(private val job: Job, private val progress: (L
 
 internal const val TEMPLATE_ID = "166511c5a2d66db75159a4aeb121f6f39ef1d4a4c738e1e1b5853665598eef56"
 
-internal fun File.sha256(job: Job): String {
+internal fun File.sha256(job: Job, checkStop: () -> Unit = {}): String {
     val digest = MessageDigest.getInstance("SHA-256")
     inputStream().use { input ->
         val block = ByteArray(256 * 1024)
         while (true) {
             job.ensureActive()
+            checkStop()
             val read = input.read(block)
             if (read < 0) break
             digest.update(block, 0, read)

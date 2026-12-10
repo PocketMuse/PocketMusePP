@@ -16,7 +16,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import pocketmuse.harness.*
+
+internal data class ImageFrame(val header: String, val phase: String, val preview: ByteArray? = null)
+
+internal fun imageHeader(name: String, steps: Int, mode: Mode) =
+    "$name · LCM · $steps Steps" + if (mode == Mode.Img2Img) " · 수정" else ""
 
 internal data class SessionState(
     val chats: List<Conversation> = emptyList(),
@@ -25,10 +31,19 @@ internal data class SessionState(
     val stopping: Boolean = false,
     val deleting: Set<String> = emptySet(),
     val notice: String? = null,
+    val frame: ImageFrame? = null,
 )
 
 internal class ChatViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
-    val session = (app as PocketMuseApp).session
+    private val pocketMuse = app as PocketMuseApp
+    val session = pocketMuse.session
+    val imageModels get() = pocketMuse.installs.imageModels
+    val useHarness = saved.getStateFlow("useHarness", false)
+    val imageModelId = saved.getStateFlow<String?>("imageModel", null)
+
+    fun enableHarness(enabled: Boolean) { saved["useHarness"] = enabled && BuildConfig.DEBUG }
+    fun chooseImage(id: String) { saved["imageModel"] = id }
+
     val selected = saved.getStateFlow<String?>("chat", null)
     val draft = saved.getStateFlow("draft", "")
     private val inactiveDrafts = mutableMapOf<String?, String>()
@@ -51,7 +66,9 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
     }
 
     fun send(text: String): Boolean {
-        val id = session.send(selected.value, text) ?: return false
+        val useQ = BuildConfig.DEBUG && useHarness.value
+        val image = if (useQ) imageModels.value.find { it.engine.modelId == imageModelId.value } else null
+        val id = session.send(selected.value, text, useQ, image) ?: return false
         editDraft("")
         select(id)
         return true
@@ -61,12 +78,14 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
 // The application owns the one active inference and its writer. Activities only observe it.
 internal class ChatSession(
     private val store: ConversationStore,
-    private val generate: (String, AtomicBoolean) -> Flow<GenerationEvent>,
+    private val gate: ComputeGate = ComputeGate(),
+    private val harness: ChatHarness? = null,
+    private val generate: (String, StopSignal) -> Flow<GenerationEvent>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(SessionState())
     val state = mutable.asStateFlow()
-    private var cancellation: AtomicBoolean? = null
+    private var cancellation: StopSignal? = null
 
     init {
         scope.launch {
@@ -74,15 +93,15 @@ internal class ChatSession(
             mutable.value = SessionState(history.chats, ready = true,
                 notice = listOfNotNull(
                     "일부 대화 기록을 열 수 없어요.".takeIf { history.unreadable > 0 },
-                    "대화를 복원했지만 중단 상태를 저장할 수 없어요.".takeIf { history.unsavedRecoveries > 0 },
+                    "대화를 복원했지만 변경 사항을 저장할 수 없어요.".takeIf { history.unsavedRecoveries > 0 },
                 ).joinToString(" ").ifEmpty { null })
         }
     }
 
     fun stop() {
         cancellation?.let {
-            it.set(true)
             mutable.update { state -> state.copy(stopping = true) }
+            it.cancel()
         }
     }
 
@@ -105,28 +124,36 @@ internal class ChatSession(
         }
     }
 
-    fun send(selected: String?, draft: String): String? {
+    fun send(selected: String?, draft: String, useQ: Boolean = false, image: ImageSelection? = null): String? {
+        require(!useQ || BuildConfig.DEBUG && harness != null)
         val text = draft.trim()
         if (text.isEmpty() || !state.value.ready || cancellation != null || selected in state.value.deleting) return null
         val previous = state.value.chats.find { it.id == selected } ?: Conversation(titleFrom(text))
         val prompt = previous.copy(messages = previous.messages + ChatMessage("user", text))
         var reply = ChatMessage("assistant", "", ReplyStatus.generating)
         var chat = prompt.copy(messages = prompt.messages + reply, updatedAt = Instant.now())
-        val stop = AtomicBoolean()
+        val stop = StopSignal()
         cancellation = stop
         mutable.update { it.copy(activeId = chat.id, stopping = false, notice = null) }
         publish(chat)
         scope.launch {
             try {
                 save(chat)
-                val payload = withContext(Dispatchers.IO) { store.inferencePayload(prompt) }
-                val stopped = streamReply(payload, stop) { fragment ->
-                    reply = reply.copy(text = reply.text + fragment)
-                    chat = chat.withReply(reply)
-                    publish(chat)
-                    chat
+                reply = gate.run(stop) {
+                    if (useQ) harnessReply(previous, text, reply, image, stop)
+                    else {
+                        val payload = withContext(Dispatchers.IO) { store.inferencePayload(prompt) }
+                        val stopped = streamReply(payload, stop) { fragment ->
+                            reply = reply.copy(text = reply.text + fragment)
+                            chat = chat.withReply(reply)
+                            publish(chat)
+                            chat
+                        }
+                        reply.copy(status = if (stopped) ReplyStatus.stopped else ReplyStatus.completed)
+                    }
                 }
-                reply = reply.copy(status = if (stopped) ReplyStatus.stopped else ReplyStatus.completed)
+            } catch (e: CancellationException) {
+                reply = reply.copy(status = ReplyStatus.stopped)
             } catch (e: Exception) {
                 reply = reply.copy(status = ReplyStatus.failed, error = e.localizedMessage)
             } catch (e: LinkageError) {
@@ -134,6 +161,7 @@ internal class ChatSession(
             } finally {
                 chat = chat.withReply(reply)
                 publish(chat)
+                mutable.update { it.copy(frame = null) }
                 try {
                     save(chat)
                 } catch (_: Exception) {
@@ -146,11 +174,57 @@ internal class ChatSession(
         return chat.id
     }
 
+    private suspend fun harnessReply(previous: Conversation, text: String, pending: ChatMessage,
+        image: ImageSelection?, stop: StopSignal): ChatMessage {
+        val history = withContext(Dispatchers.IO) { store.snapshot(previous) }
+        var result = pending
+        var imageRequested = false
+        checkNotNull(harness).execute(history, text, stop, image?.engine).collect { event ->
+            when (event) {
+                RequestStarted -> Unit
+                is TextDelta -> result = result.copy(text = event.text)
+                is ToolCallStarted -> {
+                    imageRequested = true
+                    if (image != null) mutable.update { it.copy(frame = ImageFrame(
+                        imageHeader(image.name, event.request.steps, event.request.mode), "모델 확인 중")) }
+                }
+                is ImageProgress -> if (!stop.cancelled) {
+                    val p = event.progress
+                    val label = when (p.phase) {
+                        "encoding" -> "CLIP 인코딩 · ${p.completed}/${p.total}"
+                        "denoising" -> "UNet 추론 · ${p.completed}/${p.total}"
+                        "decoding" -> "VAE 최종 디코딩 중"
+                        else -> p.phase
+                    }
+                    mutable.update { it.copy(frame = it.frame?.copy(phase = label)) }
+                }
+                is ImagePreview -> if (!stop.cancelled) {
+                    mutable.update { it.copy(frame = it.frame?.copy(preview = event.png)) }
+                }
+                is ImageCompleted -> {
+                    val m = event.message
+                    val ref = withContext(Dispatchers.IO) {
+                        store.cache.publish(previous.id, pending.id, m.metadata, checkNotNull(image).name,
+                            checkNotNull(m.data.read()) { "최종 이미지를 읽을 수 없어요." })
+                    }
+                    result = result.copy(image = ref, modelId = m.metadata.modelId)
+                }
+                Completed -> result = result.copy(status = ReplyStatus.completed)
+                Cancelled -> result = pending.copy(status = ReplyStatus.stopped)
+                is Failed -> result = pending.copy(status = ReplyStatus.failed,
+                    error = if (imageRequested && image == null) "Market에서 LCM 모델을 설치하고 채팅에서 선택해 주세요."
+                    else event.reason)
+            }
+        }
+        check(result.status != ReplyStatus.generating)
+        return result
+    }
+
     private fun publish(chat: Conversation) {
         mutable.update { state -> state.copy(chats = listOf(chat) + state.chats.filterNot { it.id == chat.id }) }
     }
 
-    private suspend fun streamReply(payload: String, stop: AtomicBoolean,
+    private suspend fun streamReply(payload: String, stop: StopSignal,
         append: (String) -> Conversation): Boolean = coroutineScope {
         val pending = Channel<Conversation>(Channel.CONFLATED)
         val writer = launch {

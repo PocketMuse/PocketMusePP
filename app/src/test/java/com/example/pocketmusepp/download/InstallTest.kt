@@ -25,6 +25,26 @@ internal class InstallTest {
 
     @After fun close() = db.close()
 
+    @Test fun onlyRegisteredLcmWithMatchingFilesIsSelectable() {
+        val root = folder.root
+        val dir = root.resolve("models/7/converted")
+        assertTrue(dir.mkdirs())
+        val manifest = org.json.JSONObject().put("template", TEMPLATE_ID)
+        for ((name, size) in outputSizes) {
+            java.io.RandomAccessFile(dir.resolve(name), "rw").use { it.setLength(size) }
+            manifest.put(name, org.json.JSONObject().put("bytes", size).put("sha256", "a".repeat(64)))
+        }
+        val item = ModelInstall(request, 7, Stage.Ready, outputFiles = manifest.toString())
+        assertNull(item.lcmOutput(root))
+        dir.resolve("template.sha256").writeText(TEMPLATE_ID)
+        assertEquals(dir, item.lcmOutput(root))
+        for (stage in Stage.entries - Stage.Ready) assertNull(item.copy(stage = stage).lcmOutput(root))
+        assertNull(item.copy(request = request.copy(lcm = false)).lcmOutput(root))
+        assertNull(item.copy(outputFiles = "{}").lcmOutput(root))
+        dir.resolve("unet.mnn").delete()
+        assertNull(item.lcmOutput(root))
+    }
+
     @Test fun duplicateConfirmationAndCancellationAreDurable() = runBlocking {
         withContext(Dispatchers.IO) {
             val id = dao.insert(ModelInstall(request))

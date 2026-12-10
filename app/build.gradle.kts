@@ -29,11 +29,13 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("boolean", "IMAGE_OPENCL", providers.gradleProperty("imageOpenCL").isPresent.toString())
             if (providers.gradleProperty("isolatedInstallTest").isPresent) {
                 applicationIdSuffix = ".installcheck"
             }
         }
         release {
+            buildConfigField("boolean", "IMAGE_OPENCL", "false")
             optimization {
                 enable = false
             }
@@ -45,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions.unitTests.isIncludeAndroidResources = true
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/modelAssets").get().asFile)
@@ -56,8 +59,13 @@ android {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 val lcm = rootProject.file("assets/models/image/lcm-lora-sd15.safetensors")
+val taesd = rootProject.file("assets/models/image/taesd")
+val tokenizer = rootProject.file("external/to-mnn-rust/crates/runtime/assets/tokenizer")
 val validateConversionAssets by tasks.registering {
     val expected = mapOf(
+        taesd.resolve("taesd_decoder.mnn") to "c333bf272a3b8f5a3434e8ce69eba4683c8d9419f637d0ac11d06cb45b13a0f7",
+        taesd.resolve("taesd_encoder.mnn") to "67e4933420095bda0d2ac4a1badde5833b834745e500436774a4a23b5d89f317",
+        tokenizer.resolve("tokenizer.json") to "21fb49ddbc00a46f271df4c77825afc05eb39a82e74a5bbcb3edd77ed3d420af",
         lcm to "8f90d840e075ff588a58e22c6586e2ae9a6f7922996ee6649a7f01072333afe4",
         file("src/main/assets/sd15/graph.bin") to "4fdbf2fb1897534c444b292f30712c69b146d52f0ad6300de845e7833789e8e7",
         file("src/main/assets/sd15/manifest.json") to "feaa91cc80906e54cbc46511a31e0e8984e34585bfd2e2366af6d7fbc7c1fbe5"
@@ -86,6 +94,8 @@ val validateConversionAssets by tasks.registering {
 val packageConverter by tasks.registering(Sync::class) {
     dependsOn(validateConversionAssets)
     from(lcm)
+    from(taesd) { include("taesd_encoder.mnn", "taesd_decoder.mnn") }
+    from(tokenizer.resolve("LICENSE")) { rename { "CLIP-LICENSE" } }
     into(layout.buildDirectory.dir("generated/converterAssets/sd15"))
 }
 
@@ -122,7 +132,10 @@ val compileChat by tasks.registering(Exec::class) {
     environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS", "-C link-arg=-Wl,-z,max-page-size=16384")
     workingDir("native")
     commandLine("cargo", "+1.100.1", "build", "--locked", "--release", "--target", "aarch64-linux-android")
+    dependsOn(validateConversionAssets)
     inputs.dir("native/src")
+    inputs.dir(rootProject.file("external/to-mnn-rust/crates/runtime"))
+    inputs.files(taesd.resolve("taesd_encoder.mnn"), taesd.resolve("taesd_decoder.mnn"))
     inputs.files("native/Cargo.toml", "native/Cargo.lock")
     inputs.file(rootProject.file("external/to-mnn-rust/MNN_REVISION"))
     inputs.file(rootProject.file("external/to-mnn-rust/Cargo.toml"))
@@ -143,6 +156,7 @@ val packageChat by tasks.registering(Sync::class) {
 tasks.named("preBuild") { dependsOn(packageModel, packageChat, packageConverter) }
 
 dependencies {
+    implementation(project(path = ":harness", configuration = "androidCore"))
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.coil.compose)

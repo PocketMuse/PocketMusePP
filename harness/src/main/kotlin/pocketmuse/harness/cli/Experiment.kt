@@ -22,7 +22,7 @@ internal fun profile(name: String): HarnessConfig {
         })
         "F" -> d.copy(jsonPlanner = true)
         "R", "R-json" -> d.copy(routerPrompt = RouterPrompt.Examples, jsonPlanner = name == "R-json")
-        "Q", "Q-json" -> d.copy(routerPrompt = RouterPrompt.ClassificationQuestion, jsonPlanner = name == "Q-json")
+        "Q", "Q-json" -> HarnessConfig.Q.copy(jsonPlanner = name == "Q-json")
         "U", "U-text", "V" -> d.copy(architecture = Architecture.ThreeWay,
             multimodalPixels = name != "U-text", separateEditFields = name == "V")
         "U-cap512" -> profile("U").copy(limits = mapOf(Stage.Multimodal to 512))

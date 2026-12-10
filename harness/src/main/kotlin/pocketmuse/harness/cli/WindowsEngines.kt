@@ -128,7 +128,3 @@ internal class WindowsRuntime(root: File) {
         }
     }
 }
-
-// llm::Part::Text reserves inline media tags. Keep user-visible history untouched.
-internal fun literalText(text: String): String = text.replace("<img>", "&lt;img>")
-    .replace("<audio>", "&lt;audio>").replace("<video>", "&lt;video>").replace("<|", "&lt;|")

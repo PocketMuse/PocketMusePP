@@ -25,6 +25,11 @@ data class HarnessConfig(
     val sampling: Map<Stage, Sampling> = emptyMap(),
     val limits: Map<Stage, Int> = emptyMap(),
 ) {
+    companion object {
+        /** Frozen Stage 1 Q profile shared by the desktop experiment and Android. */
+        val Q = HarnessConfig(architecture = Architecture.Hierarchical, routerPrompt = RouterPrompt.ClassificationQuestion)
+    }
+
     init { require(routerTurns > 0 && limits.values.all { it > 0 } && handlerTurns.values.all { it > 0 }) }
 }
 
@@ -88,7 +93,7 @@ internal class TurnPlanner(private val language: LanguageEngine, private val pol
         val ctx = handlerContext(stage, mode, text, latest, pixels, unavailable, availability(latest))
         val output = ask(ctx, stop) ?: return Decision.Stopped
         if (mode == null) {
-            require(ToolCallParser.parse(output) == null) { "Unexpected responder tool call" }
+            require(ToolCallParser.parse(output, rejectPartialTags = true) == null) { "Unexpected responder tool call" }
             return Decision.Text(output)
         }
         return imageDecision(plannerCall(output, mode, config.jsonPlanner), mode, c, pixels)
