@@ -4,7 +4,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.border
@@ -33,7 +32,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, onDraftChange: (String) -> Unit,
     onSend: (String) -> Boolean,
-    onStop: () -> Unit, onModel: () -> Unit, imageControls: @Composable RowScope.() -> Unit = {}) {
+    onStop: () -> Unit, onModel: () -> Unit, gallery: GalleryState? = null,
+    onImage: (String) -> Unit = {}, imageControls: @Composable RowScope.() -> Unit = {}) {
     val busy = state.activeId != null
     val ownsReply = busy && chat?.id == state.activeId
     val canCompose = state.ready && !busy && chat?.id !in state.deleting
@@ -44,7 +44,7 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
                 Text("PocketMuse", Modifier.align(Alignment.Center), fontSize = 42.sp,
                     fontFamily = FontFamily.Serif, color = Muted.copy(alpha = .65f), letterSpacing = (-1.2).sp)
             } else key(chat.id) {
-                Transcript(chat, state.frame.takeIf { ownsReply })
+                Transcript(chat, state.frame.takeIf { ownsReply }, gallery, onImage)
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
@@ -97,7 +97,8 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
 }
 
 @Composable
-private fun Transcript(chat: Conversation, frame: ImageFrame?) {
+private fun Transcript(chat: Conversation, frame: ImageFrame?, gallery: GalleryState?,
+    onImage: (String) -> Unit) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = chat.messages.size)
     var follow by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
@@ -122,7 +123,7 @@ private fun Transcript(chat: Conversation, frame: ImageFrame?) {
                             .padding(horizontal = 14.dp, vertical = 10.dp), fontSize = 16.sp, lineHeight = 24.sp)
                     }
                     val live = frame.takeIf { message.status == ReplyStatus.generating }
-                    if (live != null || message.image != null) ChatImage(chat.id, message, live)
+                    if (live != null || message.image != null) ChatImage(message, live, gallery, onImage)
                     val label = when (message.status) {
                         ReplyStatus.generating -> live?.phase ?: if (message.text.isEmpty()) "답변 준비 중…" else null
                         ReplyStatus.interrupted, ReplyStatus.stopped -> "생성 중단됨"
@@ -138,26 +139,29 @@ private fun Transcript(chat: Conversation, frame: ImageFrame?) {
 }
 
 @Composable
-private fun ChatImage(chatId: String, message: ChatMessage, frame: ImageFrame?) {
+private fun ChatImage(message: ChatMessage, frame: ImageFrame?, gallery: GalleryState?,
+    onImage: (String) -> Unit) {
     val ref = message.image
     val header = frame?.header ?: ref?.let { imageHeader(it.modelName, it.metadata.steps, it.metadata.mode) } ?: return
     Text(header, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 6.dp))
-    val app = LocalContext.current.applicationContext as PocketMuseApp
-    var missing by remember(ref) { mutableStateOf(false) }
-    val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, ref, frame?.preview) {
-        val decoded = withContext(Dispatchers.IO) {
-            val bytes = frame?.preview ?: ref?.let { app.imageCache.read(chatId, message.id, it) }
-            bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-        }
-        missing = ref != null && decoded == null
-        value = decoded
-    }
+    val photo = gallery?.byId?.get(message.id)
     Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().aspectRatio(1f)
         .clip(RoundedCornerShape(17.dp)).background(Panel), contentAlignment = Alignment.Center) {
-        val current = bitmap
         when {
-            current != null -> Image(current, if (ref == null) "생성 중 미리보기" else "생성 이미지", Modifier.fillMaxSize())
-            missing -> Text("캐시가 없어 이미지를 표시할 수 없어요.", color = Muted, modifier = Modifier.padding(16.dp))
+            frame != null -> {
+                val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, frame.preview) {
+                    value = withContext(Dispatchers.IO) {
+                        frame.preview?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                    }
+                }
+                val preview = bitmap
+                if (preview != null) Image(preview, "생성 중 미리보기", Modifier.fillMaxSize())
+                else CircularProgressIndicator(Modifier.size(28.dp))
+            }
+            photo != null -> GalleryPhoto(photo, "생성 이미지",
+                Modifier.fillMaxSize().clickable { onImage(photo.id) })
+            gallery?.error == true -> Text("갤러리를 불러올 수 없어요.", color = Muted)
+            gallery != null -> Text("기기에서 이미지를 찾을 수 없어요.", color = Muted, modifier = Modifier.padding(16.dp))
             else -> CircularProgressIndicator(Modifier.size(28.dp))
         }
     }

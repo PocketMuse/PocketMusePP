@@ -64,7 +64,13 @@ class Stage2SmokeTest {
                     .put("raw", reply.text).put("image", ctx.image != null).toString() + "\n")
             }
         }
-        val store = ConversationStore(app.filesDir.resolve("stage2-chats"), app.imageCache)
+        val store = ConversationStore(app.filesDir.resolve("stage2-chats"), object : GalleryStorage {
+            private val outputs = mutableMapOf<String, ByteArray>()
+            override fun publish(id: String, ref: ImageRef, iterations: Int, png: ByteArray) {
+                outputs[id] = png
+            }
+            override fun read(id: String) = outputs[id]
+        })
         val session = withContext(Dispatchers.Main) {
             ChatSession(store, app.computeGate, ChatHarness(language, config = HarnessConfig.Q), engine::generate)
         }

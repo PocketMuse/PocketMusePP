@@ -48,6 +48,8 @@ internal fun PocketMuse(
 ) {
     val state by model.session.state.collectAsStateWithLifecycle()
     val selected by model.selected.collectAsStateWithLifecycle()
+    val gallery by model.gallery.collectAsStateWithLifecycle()
+    var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     val chat = state.chats.firstOrNull { it.id == selected }
     LaunchedEffect(state.ready, selected, chat?.id) {
         if (state.ready && selected != null && chat == null) model.select(null)
@@ -95,18 +97,12 @@ internal fun PocketMuse(
                             Tab.Chat -> {
                                 val draft by model.draft.collectAsStateWithLifecycle()
                                 ChatPane(chat, state, draft, model::editDraft, onSend = model::send,
-                                    onStop = model.session::stop, onModel = { details = true }) {
+                                    onStop = model.session::stop, onModel = { details = true },
+                                    gallery = gallery, onImage = { viewing = it }) {
                                     if (BuildConfig.DEBUG) ImageModelPicker(model) { tab = Tab.Market }
                                 }
                             }
-                            Tab.Gallery -> Column(Modifier.fillMaxSize().padding(24.dp)) {
-                                Text("Gallery", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(4.dp))
-                                Text("나의 창작물", color = Muted)
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text("아직 저장된 이미지가 없어요", color = Muted)
-                                }
-                            }
+                            Tab.Gallery -> GalleryScreen(gallery, model::refreshGallery) { viewing = it }
                             Tab.Market -> market { details = true }
                         }
                     }
@@ -115,6 +111,14 @@ internal fun PocketMuse(
             }
         }
         BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+        val photo = gallery?.byId?.get(viewing)
+        LaunchedEffect(viewing, gallery) {
+            if (gallery != null && viewing != null && photo == null) viewing = null
+        }
+        if (photo != null) ImageViewer(photo, { viewing = null }) { id ->
+            viewing = null
+            model.deleteImage(id) { scope.launch { snack.showSnackbar("이미지를 삭제할 수 없어요.") } }
+        }
         if (details && tab == Tab.Chat) {
             ChatModelPicker(onDismiss = { details = false })
         } else if (details) AlertDialog(onDismissRequest = { details = false }, title = { Text(QWEN_LABEL) },
@@ -163,7 +167,7 @@ internal fun History(state: SessionState, selected: String?, onClose: () -> Unit
         AlertDialog(
             onDismissRequest = { deleteId = null },
             title = { Text("대화를 삭제할까요?") },
-            text = { Text("‘${pending.title}’ 대화가 이 기기에서 삭제됩니다.") },
+            text = { Text("‘${pending.title}’ 대화가 삭제됩니다. 갤러리에 저장된 사진은 유지됩니다.") },
             dismissButton = { TextButton(onClick = { deleteId = null }) { Text("취소") } },
             confirmButton = {
                 TextButton(onClick = {
@@ -247,7 +251,7 @@ private fun RowScope.ImageModelPicker(model: ChatViewModel, market: () -> Unit) 
                         Text("Q 자동 실행 (실험)", Modifier.weight(1f))
                         Switch(checked = enabled, onCheckedChange = null)
                     }
-                    Text("요청을 잘못 이해해 이미지를 만들거나 직전 그림을 수정할 수 있어요. 그림은 임시로만 보관돼요.",
+                    Text("요청을 잘못 이해해 이미지를 만들거나 직전 그림을 수정할 수 있어요. 완성된 그림은 기기 갤러리에 자동 저장돼요.",
                         color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
                     if (enabled && models.isEmpty()) Text("Market에서 LCM을 켜고 모델을 설치해 주세요.")
                 }

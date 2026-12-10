@@ -31,10 +31,11 @@ class ChatSessionTest {
     @get:Rule val temp = TemporaryFolder()
     private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private lateinit var store: ConversationStore
+    private val gallery = TestGallery()
 
     @Before fun setup() {
         Dispatchers.setMain(main)
-        store = ConversationStore(temp.root)
+        store = ConversationStore(temp.root, gallery)
     }
 
     @After fun tearDown() {
@@ -282,7 +283,7 @@ class ChatSessionTest {
                         }
                         return ImageData { byteArrayOf(calls.toByte()) }
                     }
-                })
+                }, 10)
                 val session = ChatSession(store, gate, ChatHarness(language, config = HarnessConfig.Q)) { _, _ ->
                     error("streaming path")
                 }
@@ -290,6 +291,7 @@ class ChatSessionTest {
                 val id = checkNotNull(session.send(null, "draw", true, selected))
                 suspend fun done() = session.state.first { it.activeId == null }.chats.first { it.id == id }
                 val first = done()
+                assertArrayEquals(byteArrayOf(1), store.gallery.read(first.messages.last().id))
                 assertEquals(listOf(Stage.Router, Stage.Generate), stages)
                 assertEquals(first.seed, first.messages.last().image!!.metadata.seed)
                 assertEquals("", first.messages.last().text)
@@ -318,7 +320,8 @@ class ChatSessionTest {
                 action = "CHAT"
                 session.send(id, "hello", true, selected)
                 assertEquals("hello", done().messages.last().text)
-                assertTrue(store.cache.file(id, edited.messages.last().id).delete())
+                assertEquals(2, gallery.images.size)
+                assertNotNull(gallery.images.remove(edited.messages.last().id))
                 action = "EDIT"
                 session.send(id, "lost", true, selected)
                 assertEquals("missing", done().messages.last().text)
@@ -328,6 +331,8 @@ class ChatSessionTest {
                 assertEquals("missing", other.messages.last().text)
                 assertNull(store.snapshot(other).latestImage)
                 assertEquals(4, calls)
+                store.delete(id)
+                assertArrayEquals(byteArrayOf(1), gallery.read(first.messages.last().id))
                 assertFalse(store.load().chats.any { c -> c.messages.any { it.text.contains("<tool_call>") } })
             }
         }

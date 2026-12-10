@@ -65,7 +65,7 @@ internal class ImageRuntime(private val context: Context) {
     }
 }
 
-internal data class ImageSelection(val name: String, val engine: ImageEngine)
+internal data class ImageSelection(val name: String, val engine: ImageEngine, val hqqIterations: Int)
 
 internal class AndroidImageEngine(
     private val runtime: ImageRuntime,

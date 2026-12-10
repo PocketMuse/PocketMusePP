@@ -50,7 +50,7 @@ internal class ModelInstalls(
                         check(!stop.cancelled)
                     }) { "설치된 LCM 모델을 확인할 수 없어요. Market의 Library에서 확인해 주세요." }
                     output
-                })
+                }, item.request.iterations)
         }
     }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
 

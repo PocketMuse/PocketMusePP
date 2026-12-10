@@ -12,6 +12,14 @@ import java.io.File
 import kotlinx.coroutines.*
 import pocketmuse.harness.*
 
+internal class TestGallery : GalleryStorage {
+    val images = mutableMapOf<String, ByteArray>()
+    override fun publish(id: String, ref: ImageRef, iterations: Int, png: ByteArray) {
+        check(images.put(id, png) == null)
+    }
+    override fun read(id: String) = images[id]
+}
+
 class HarnessIntegrationTest {
     @Test fun qUsesOfficialTemplateWithIsolatedToolsAndRoles() {
         assertEquals(Architecture.Hierarchical, HarnessConfig.Q.architecture)
@@ -38,8 +46,8 @@ class HarnessIntegrationTest {
     @get:Rule val temp = TemporaryFolder()
 
     @Test fun seedMigrationAndLossOfTheLastImageNeverResurrectOlderPixels() {
-        val cache = ImageCache(temp.newFolder("cache"))
-        val store = ConversationStore(temp.newFolder("history"), cache)
+        val gallery = TestGallery()
+        val store = ConversationStore(temp.newFolder("history"), gallery)
         val chat = Conversation("old")
         store.save(chat)
         val json = File(temp.root, "history/${chat.id}/conversation.json")
@@ -50,7 +58,8 @@ class HarnessIntegrationTest {
         fun image(id: Int): ChatMessage {
             val reply = ChatMessage("assistant", "", ReplyStatus.completed)
             val metadata = ImageMetadata(id, "7", "cat", UInt.MAX_VALUE, 4, null, Mode.Txt2Img)
-            val ref = cache.publish(chat.id, reply.id, metadata, "DreamShaper", byteArrayOf(id.toByte()))
+            val ref = ImageRef(metadata, "DreamShaper")
+            gallery.publish(reply.id, ref, 10, byteArrayOf(id.toByte()))
             return reply.copy(image = ref)
         }
         val first = image(1)
@@ -59,9 +68,7 @@ class HarnessIntegrationTest {
             ChatMessage("assistant", "", ReplyStatus.failed)))
         store.save(complete)
         assertEquals(complete, store.load().chats.single())
-        cache.file(chat.id, last.id).writeText("corrupt")
-        assertNull(store.snapshot(complete).latestImage!!.data.read())
-        assertTrue(cache.file(chat.id, last.id).delete())
+        assertNotNull(gallery.images.remove(last.id))
         val snapshot = store.snapshot(store.load().chats.single())
         assertEquals(UInt.MAX_VALUE, snapshot.seed)
         assertEquals(2, snapshot.latestImage!!.metadata.messageId)
@@ -69,23 +76,22 @@ class HarnessIntegrationTest {
         assertArrayEquals(byteArrayOf(1), (snapshot.history.first() as ImageMessage).data.read())
         assertNull(store.snapshot(Conversation("new")).latestImage)
         store.delete(chat.id)
-        assertFalse(cache.file(chat.id, first.id).exists())
+        assertArrayEquals(byteArrayOf(1), gallery.read(first.id))
     }
 
-    @Test fun interruptedDeletionRemovesCacheOnRestart() {
+    @Test fun interruptedChatDeletionRetainsGalleryImageOnRestart() {
         val root = temp.newFolder("conversations")
-        val cache = ImageCache(temp.newFolder("images"))
-        val store = ConversationStore(root, cache)
+        val gallery = TestGallery()
+        val store = ConversationStore(root, gallery)
         val chat = Conversation("deleted")
         store.save(chat)
-        val file = cache.file(chat.id, ChatMessage("assistant", "").id)
-        file.parentFile!!.mkdirs()
-        file.writeText("cached")
+        val message = ChatMessage("assistant", "").id
+        gallery.images[message] = byteArrayOf(1)
         val retired = root.resolve(".deleted/${chat.id}")
         retired.parentFile!!.mkdirs()
         assertTrue(root.resolve(chat.id).renameTo(retired))
         assertTrue(store.load().chats.isEmpty())
-        assertFalse(file.exists())
+        assertArrayEquals(byteArrayOf(1), gallery.read(message))
         assertFalse(retired.exists())
     }
 

@@ -3,6 +3,7 @@ package com.example.pocketmusepp
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -37,6 +40,23 @@ internal data class SessionState(
 internal class ChatViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val pocketMuse = app as PocketMuseApp
     val session = pocketMuse.session
+    val gallery = pocketMuse.gallery.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    fun refreshGallery() = pocketMuse.gallery.refresh()
+
+    fun deleteImage(id: String, onFailure: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { pocketMuse.gallery.delete(id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                refreshGallery()
+                onFailure()
+            }
+        }
+    }
+
     val imageModels get() = pocketMuse.installs.imageModels
     val useHarness = saved.getStateFlow("useHarness", false)
     val imageModelId = saved.getStateFlow<String?>("imageModel", null)
@@ -178,6 +198,7 @@ internal class ChatSession(
         image: ImageSelection?, stop: StopSignal): ChatMessage {
         val history = withContext(Dispatchers.IO) { store.snapshot(previous) }
         var result = pending
+        var finishedImage: ImageMessage? = null
         var imageRequested = false
         checkNotNull(harness).execute(history, text, stop, image?.engine).collect { event ->
             when (event) {
@@ -201,14 +222,7 @@ internal class ChatSession(
                 is ImagePreview -> if (!stop.cancelled) {
                     mutable.update { it.copy(frame = it.frame?.copy(preview = event.png)) }
                 }
-                is ImageCompleted -> {
-                    val m = event.message
-                    val ref = withContext(Dispatchers.IO) {
-                        store.cache.publish(previous.id, pending.id, m.metadata, checkNotNull(image).name,
-                            checkNotNull(m.data.read()) { "최종 이미지를 읽을 수 없어요." })
-                    }
-                    result = result.copy(image = ref, modelId = m.metadata.modelId)
-                }
+                is ImageCompleted -> finishedImage = event.message
                 Completed -> result = result.copy(status = ReplyStatus.completed)
                 Cancelled -> result = pending.copy(status = ReplyStatus.stopped)
                 is Failed -> result = pending.copy(status = ReplyStatus.failed,
@@ -217,6 +231,16 @@ internal class ChatSession(
             }
         }
         check(result.status != ReplyStatus.generating)
+        val output = finishedImage
+        if (result.status == ReplyStatus.completed && output != null) {
+            val selected = checkNotNull(image)
+            val ref = ImageRef(output.metadata, selected.name)
+            withContext(Dispatchers.IO) {
+                store.gallery.publish(pending.id, ref, selected.hqqIterations,
+                    checkNotNull(output.data.read()) { "최종 이미지를 읽을 수 없어요." })
+            }
+            result = result.copy(image = ref, modelId = output.metadata.modelId)
+        }
         return result
     }
 

@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
-internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Delete, Chevron, Download, Bolt, Layers, Check, Clock, Retry, Drive, Close }
+internal enum class Symbol { Menu, Sidebar, Chat, New, Send, Stop, Delete, Chevron, Download, Bolt, Layers, Check, Clock, Retry, Drive, Close, Info, Share }
 
 @Composable
 internal fun SymbolButton(icon: Symbol, label: String, click: () -> Unit, enabled: Boolean = true,
@@ -40,6 +40,18 @@ internal fun SymbolView(icon: Symbol, tint: Color = TextMain) {
             fun line(x: Float, y: Float, x2: Float, y2: Float) =
                 drawLine(tint, Offset(x,y), Offset(x2,y2), 1.8f, StrokeCap.Round)
             when (icon) {
+                Symbol.Info -> {
+                    drawCircle(tint, 9f, Offset(12f,12f), style = Stroke(1.7f))
+                    drawCircle(tint, 1.2f, Offset(12f,8f))
+                    line(12f,12f,12f,16f)
+                }
+                Symbol.Share -> {
+                    listOf(Offset(5f,12f), Offset(18f,5f), Offset(18f,19f)).forEach {
+                        drawCircle(tint, 2.6f, it, style = Stroke(1.7f))
+                    }
+                    line(7.4f,10.7f,15.6f,6.3f)
+                    line(7.4f,13.3f,15.6f,17.7f)
+                }
                 Symbol.Menu -> { line(3f,8f,21f,8f); line(3f,16f,21f,16f) }
                 Symbol.Sidebar -> {
                     drawRoundRect(tint, Offset(2f, 3.5f), Size(20f, 17f), CornerRadius(4f),

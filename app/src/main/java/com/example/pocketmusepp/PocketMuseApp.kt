@@ -21,11 +21,14 @@ class PocketMuseApp : Application() {
     }
     internal val installs by lazy { ModelInstalls(this, installDatabase.installs(), appScope) }
     internal val computeGate = ComputeGate()
-    internal val imageCache by lazy { ImageCache(cacheDir.resolve("chat-images")) }
+    internal val gallery by lazy {
+        val db = Room.databaseBuilder(this, GalleryDatabase::class.java, "gallery.db").build()
+        GalleryRepository(contentResolver, db.images())
+    }
     internal val session by lazy {
         val engine = ChatEngine(this)
         val harness = ChatHarness(engine, config = HarnessConfig.Q)
-        ChatSession(ConversationStore(File(filesDir, "conversations"), imageCache), computeGate, harness, engine::generate)
+        ChatSession(ConversationStore(File(filesDir, "conversations"), gallery), computeGate, harness, engine::generate)
     }
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val authManager by lazy {

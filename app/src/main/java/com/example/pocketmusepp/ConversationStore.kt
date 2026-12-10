@@ -30,7 +30,7 @@ internal data class ChatMessage(
     val createdAt: Instant = Instant.now(),
     val modelId: String? = if (role == "assistant") MODEL else null,
     val error: String? = null,
-    val image: CachedImage? = null,
+    val image: ImageRef? = null,
 )
 
 internal data class Conversation(
@@ -52,13 +52,13 @@ internal fun titleFrom(text: String): String {
     return line.substring(0, line.offsetByCodePoints(0, minOf(48, line.codePointCount(0, line.length))))
 }
 
-internal class ConversationStore(private val root: File, val cache: ImageCache = ImageCache(root.resolve(".cache"))) {
+internal class ConversationStore(private val root: File, val gallery: GalleryStorage) {
     /** A disposable input snapshot. Only ChatSession commits the turn to the persisted history. */
     fun snapshot(chat: Conversation) = HarnessConversation(chat.seed, chat.messages.mapNotNull { message ->
         val image = message.image
         when {
             image != null && message.status == ReplyStatus.completed ->
-                ImageMessage(image.metadata, ImageData { cache.read(chat.id, message.id, image) })
+                ImageMessage(image.metadata, ImageData { gallery.read(message.id) })
             message.text.isBlank() -> null
             else -> TextMessage(if (message.role == "user") Role.User else Role.Assistant, message.text)
         }
@@ -101,7 +101,7 @@ internal class ConversationStore(private val root: File, val cache: ImageCache =
     fun delete(id: String) {
         require(UUID.fromString(id).toString() == id)
         val dir = File(root, id)
-        if (!dir.exists()) return cache.delete(id)
+        if (!dir.exists()) return
         Files.createDirectories(deleted.toPath())
         val retired = File(deleted, id)
         Files.move(dir.toPath(), retired.toPath(), ATOMIC_MOVE)
@@ -111,9 +111,6 @@ internal class ConversationStore(private val root: File, val cache: ImageCache =
     @OptIn(ExperimentalPathApi::class)
     private fun purge(dir: File) {
         try {
-            if (runCatching { UUID.fromString(dir.name).toString() }.getOrNull() == dir.name) {
-                cache.delete(dir.name)
-            }
             dir.toPath().deleteRecursively()
         } catch (_: IOException) {
             // The conversation is already removed atomically. Retry cleanup on next load.
@@ -170,8 +167,7 @@ internal class ConversationStore(private val root: File, val cache: ImageCache =
                     val m = ref.metadata
                     put("image", JSONObject().put("messageId", m.messageId).put("modelId", m.modelId)
                         .put("modelName", ref.modelName).put("prompt", m.prompt).put("seed", m.seed.toLong())
-                        .put("steps", m.steps).put("strength", m.strength).put("generationMode", m.mode.name)
-                        .put("sha256", ref.sha256))
+                        .put("steps", m.steps).put("strength", m.strength).put("generationMode", m.mode.name))
                 }
             }
         }))
@@ -195,11 +191,11 @@ internal class ConversationStore(private val root: File, val cache: ImageCache =
                     modelId = if (item.has("modelId")) item.getString("modelId") else null,
                     attachments = List(paths.length()) { paths.getString(it) },
                     image = item.optJSONObject("image")?.let { image ->
-                        CachedImage(ImageMetadata(image.getInt("messageId"), image.getString("modelId"),
+                        ImageRef(ImageMetadata(image.getInt("messageId"), image.getString("modelId"),
                             image.getString("prompt"), image.get("seed").toString().toUInt(), image.getInt("steps"),
                             if (image.has("strength")) image.getDouble("strength") else null,
                             Mode.valueOf(image.getString("generationMode"))),
-                            image.getString("modelName"), image.getString("sha256"))
+                            image.getString("modelName"))
                     },
                     error = if (item.has("error")) item.getString("error") else null,
                 )
