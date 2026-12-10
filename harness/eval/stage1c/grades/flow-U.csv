@@ -1,0 +1,7 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+n1,,,,,0,,,,0,,,No initial generation.
+n2,,,,,,,,,,0,,"No image in actual history, output limit."
+n3,,,,,0,0,0,,0,0,,"No source image, offers ASCII art."
+n4,0,,,,,,,,,,0,Mouse rather than mice.
+n5,,,,,0,0,0,,,0,,No edit executed.
+n6,,,,,0,,,,,0,,No new generation; output limit.

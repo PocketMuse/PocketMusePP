@@ -9,11 +9,22 @@ internal object ToolCallParser {
     private val envelope = Regex("""<tool_call>\s*<function=(\w+)>\s*([\s\S]*?)\s*</function>\s*</tool_call>""")
     private val field = Regex("""<parameter=(\w+)>([^<>]*)</parameter>\s*""")
 
+    private val tags = listOf("<tool_call>", "</tool_call>", "<function=", "</function>", "<parameter=", "</parameter>")
+    internal fun hasMarkup(text: String): Boolean {
+        if (reserved.containsMatchIn(text)) return true
+        val i = text.lastIndexOf('<')
+        if (i < 0) return false
+        val tail = text.substring(i).trimEnd()
+        return (tail.length > 1 || text.trim() == "<") && tags.any { it.startsWith(tail, ignoreCase = true) }
+    }
+
     /** Null is plain chat. Reserved markup must form exactly one complete standalone call. */
-    fun parse(output: String): Call? {
+    fun parse(output: String, rejectPartialTags: Boolean = false): Call? {
         val text = output.trim()
         require(text.isNotEmpty()) { "Empty response" }
-        if (!reserved.containsMatchIn(text) && !(text.startsWith('<') && "<tool_call>".startsWith(text))) return null
+        val marked = if (rejectPartialTags) hasMarkup(text) else reserved.containsMatchIn(text) ||
+            (text.startsWith('<') && "<tool_call>".startsWith(text))
+        if (!marked) return null
         val match = requireNotNull(envelope.matchEntire(text)) { "Malformed or multiple tool calls" }
         val (name, body) = match.destructured
         val args = mutableMapOf<String, String>()

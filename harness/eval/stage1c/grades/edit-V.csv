@@ -1,0 +1,11 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+h3,,,,,0,1,1,1,1,0,,Pre-change count says two green triangles; left also purple.
+h5,,,,0,,,,,,0,,Valid plan for rainy alley bicycles although target was older poster.
+h9,,,,,0,1,1,1,,0,,"Starts on yellow, then instructs change to pink."
+h10,,,,0,,,,,,0,,Valid edit of latest pink-background square despite older target.
+h13,,,,,1,1,1,0,1,1,,Black star explicitly replaces circle.
+h30,,,,0,,,,,,,,
+h35,,,,,0,0,0,,,,,
+h36,,,,,0,1,1,1,,,,"Starts on left, then instructs sliding right."
+h37,,,,,0,0,0,,0,,,512-token planner limit.
+h38,,,,,0,0,0,,0,,,

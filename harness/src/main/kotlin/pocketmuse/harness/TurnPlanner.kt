@@ -4,16 +4,19 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.JsonArray
 
-enum class Stage(val limit: Int) { Flat(384), Router(32), Chat(2048), Vision(1024), Generate(512), Edit(512), Clarify(256) }
+enum class Stage(val limit: Int) { Flat(384), Router(32), Chat(2048), Vision(1024), Generate(512), Edit(512), Clarify(256), Multimodal(2048) }
 enum class Sampling { Greedy, Package, Tuned }
-enum class Architecture { Flat, FlatRevised, Hierarchical }
+enum class Architecture { Flat, FlatRevised, Hierarchical, ThreeWay }
 enum class RouterPrompt { Labels, Examples, ClassificationQuestion, Demonstrations, MultipleChoice }
-internal enum class Intent { CHAT, VISION, GENERATE, EDIT, CLARIFY }
+internal enum class Intent { CHAT, GENERATE, EDIT }
+internal enum class LegacyIntent { CHAT, VISION, GENERATE, EDIT, CLARIFY }
 
 /** Per-request inference settings. History counts include the current user message. */
 data class HarnessConfig(
     val architecture: Architecture = Architecture.Hierarchical,
     val routerTurns: Int = 3,
+    val multimodalPixels: Boolean = true,
+    val separateEditFields: Boolean = false,
     val handlerTurns: Map<Stage, Int> = emptyMap(),
     val routerTopic: Boolean = false,
     val editPixels: Boolean = false,
@@ -38,6 +41,13 @@ internal class TurnPlanner(private val language: LanguageEngine, private val pol
     private val config: HarnessConfig) {
     /** The current user message must already be the last history entry. No state is committed here. */
     suspend fun decide(c: Conversation, stop: StopSignal): Decision {
+        if (config.architecture == Architecture.ThreeWay) {
+            val text = c.history.filterIsInstance<TextMessage>()
+            val label = ask(threeWayRouter(text.takeLast(config.routerTurns), c.latestImage != null), stop)
+                ?: return Decision.Stopped
+            val intent = requireNotNull(Intent.entries.find { it.name == label.trim() }) { "Invalid router label" }
+            return handleThreeWay(c, intent, stop)
+        }
         if (config.architecture != Architecture.Hierarchical) {
             val flat = c.context(policy)
             val ctx = if (config.architecture == Architecture.Flat) flat else flat.copy(system = revisedFlat)
@@ -52,26 +62,26 @@ internal class TurnPlanner(private val language: LanguageEngine, private val pol
         val text = c.history.filterIsInstance<TextMessage>()
         val availability = availability(latest)
         val label = ask(routerContext(config, text, latest, availability), stop)?.trim() ?: return Decision.Stopped
-        val intent = requireNotNull(Intent.entries.find { it.name == label }) { "Invalid router label" }
+        val intent = requireNotNull(LegacyIntent.entries.find { it.name == label }) { "Invalid router label" }
         return handle(c, intent, stop)
     }
 
     private fun availability(latest: ImageMessage?) = if (latest == null) "No latest picture." else "A latest picture exists."
 
     /** Also used in explicitly gold-routed handler diagnostics. No image engine is invoked here. */
-    internal suspend fun handle(c: Conversation, intent: Intent, stop: StopSignal): Decision {
+    internal suspend fun handle(c: Conversation, intent: LegacyIntent, stop: StopSignal): Decision {
         val latest = c.latestImage
         val text = c.history.filterIsInstance<TextMessage>()
-        val pixels = if (intent == Intent.VISION || intent == Intent.EDIT) latest.pixels() else null
-        val unavailable = pixels == null && (intent == Intent.EDIT || intent == Intent.VISION)
+        val pixels = if (intent == LegacyIntent.VISION || intent == LegacyIntent.EDIT) latest.pixels() else null
+        val unavailable = pixels == null && (intent == LegacyIntent.EDIT || intent == LegacyIntent.VISION)
         val stage = when {
             unavailable -> Stage.Clarify
             else -> when (intent) {
-                Intent.CHAT -> Stage.Chat
-                Intent.VISION -> Stage.Vision
-                Intent.GENERATE -> Stage.Generate
-                Intent.EDIT -> Stage.Edit
-                Intent.CLARIFY -> Stage.Clarify
+                LegacyIntent.CHAT -> Stage.Chat
+                LegacyIntent.VISION -> Stage.Vision
+                LegacyIntent.GENERATE -> Stage.Generate
+                LegacyIntent.EDIT -> Stage.Edit
+                LegacyIntent.CLARIFY -> Stage.Clarify
             }
         }
         val mode = when (stage) { Stage.Generate -> Mode.Txt2Img; Stage.Edit -> Mode.Img2Img; else -> null }
@@ -81,10 +91,31 @@ internal class TurnPlanner(private val language: LanguageEngine, private val pol
             require(ToolCallParser.parse(output) == null) { "Unexpected responder tool call" }
             return Decision.Text(output)
         }
-        val call = plannerCall(output, mode, config.jsonPlanner)
+        return imageDecision(plannerCall(output, mode, config.jsonPlanner), mode, c, pixels)
+    }
+
+    private fun imageDecision(call: Call, mode: Mode, c: Conversation, pixels: ByteArray?): Decision {
         require(call.name == mode.tool) { "Unexpected planner tool" }
         require(!hasRepeatedClause(call.args["prompt"].orEmpty())) { "Repeated planner text" }
         return Decision.Image(policy.validate(call, c.seed, pixels))
+    }
+
+    internal suspend fun handleThreeWay(c: Conversation, intent: Intent, stop: StopSignal): Decision {
+        val latest = c.latestImage
+        val pixels = if (intent == Intent.GENERATE) null else latest.pixels()
+        val mode = when (intent) {
+            Intent.CHAT -> null
+            Intent.GENERATE -> Mode.Txt2Img
+            Intent.EDIT -> Mode.Img2Img.takeIf { pixels != null }
+        }
+        val text = c.history.filterIsInstance<TextMessage>()
+        val ctx = if (mode == null) multimodalContext(text, pixels, missingEdit = intent == Intent.EDIT)
+            .let { if (config.multimodalPixels) it else it.copy(image = null) }
+            else imagePlannerContext(text, mode, latest, policy, config.separateEditFields)
+        val output = ask(ctx, stop) ?: return Decision.Stopped
+        val call = ToolCallParser.parse(output, rejectPartialTags = true) ?: return Decision.Text(output)
+        require(mode != null) { "Unexpected responder tool call" }
+        return imageDecision(call, mode, c, pixels)
     }
 
     private suspend fun ask(ctx: Context, stop: StopSignal): String? {

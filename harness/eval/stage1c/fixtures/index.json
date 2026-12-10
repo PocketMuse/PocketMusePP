@@ -1,0 +1,24 @@
+{
+  "disks": {
+    "file": "disks.png",
+    "prompt": "three orange disks in a horizontal row on navy, flat icon",
+    "steps": 6
+  },
+  "mixed": {
+    "file": "mixed.png",
+    "prompt": "three disks in a horizontal row on navy, orange at each end and white in the middle, flat icon",
+    "steps": 6,
+    "strength": 0.5
+  },
+  "column": {
+    "file": "column.png",
+    "prompt": "three disks in a vertical column on beige, orange at each end and white in the middle, flat icon",
+    "steps": 6,
+    "strength": 0.85
+  },
+  "mark": {
+    "file": "mark.png",
+    "prompt": "a small red mark in the top right on white",
+    "steps": 4
+  }
+}

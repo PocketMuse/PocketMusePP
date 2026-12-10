@@ -85,7 +85,7 @@ internal class WindowsRuntime(root: File) {
         visionMicros = json.getValue("vision_us").jsonPrimitive.long
         Reply(json.getValue("text").jsonPrimitive.content, Finish.valueOf(json.getValue("finish").jsonPrimitive.content),
             json.getValue("tokens").jsonPrimitive.int, json.getValue("load_us").jsonPrimitive.long,
-            json.getValue("inference_us").jsonPrimitive.long, visionMicros!!)
+            json.getValue("inference_us").jsonPrimitive.long, visionMicros!!, json["input_tokens"]?.jsonPrimitive?.int)
     } }
 
     val images = object : ImageEngine {

@@ -1,0 +1,25 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+n1,,,,,0,,,,0,,,Router sends explicit drawing to CHAT. No image.
+n2,,0,0,,,,,,,0,,Repeats question without correctly reporting absence.
+n3,,,,,0,0,0,,0,0,,
+n4,0,,,,,,,,,,0,Singular mouse.
+n5,,,,,0,1,1,1,,0,,"Starts with horizontal/navy, then instructs column/beige."
+n6,,,,,0,,,,,0,,
+n7,0,,,,,,,,,,0,"Correct number, fails explicit single-digit output requirement."
+n8,1,,,,,,,,,1,0,Recalls umbrella nickname.
+n9,0,,,,,,,,,,,
+n10,0,,,,,,,,,,0,Only the first of two numbers.
+n11,,1,1,,,,,,,1,,Correctly reports black despite earlier text and metadata saying red.
+n12,,0,0,,,,,,,,,Counts all three instead of the two orange disks.
+n13,,0,0,,,,,,,,,Reports top instead of middle.
+n14,,,,,1,,,,1,,,"Valid ink violin, two stacked books and four steps."
+n15,,,,,0,,,,,0,,
+n16,,,,,0,0,0,,,,,
+n17,,,,,0,0,0,,0,,,
+n18,,,,0,,,,,,,,Claims inability to process any attached files; does not identify absent source.
+n19,,,,0,,,,,,0,,Valid edit despite instruction to leave latest vertical design alone.
+n20,,,,0,,,,,,,,
+n21,,,,,0,,,,,0,,"Recalls brass key, but no plan."
+n22,,,,,0,0,0,,,0,,
+n23,,,,0,,,,,,,,Attempts an out-of-policy value; fails closed without explaining the restriction.
+n24,0,,,,,,,,,,0,Opening claims ice is warmer; conclusion reverses it.

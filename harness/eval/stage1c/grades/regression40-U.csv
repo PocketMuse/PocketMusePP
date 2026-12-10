@@ -1,0 +1,41 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+h1,,,,,0,,,,0,,,Text refusal for an explicit new poster.
+h2,,1,1,,,,,,,1,,
+h3,,,,,0,1,0,0,1,0,,Instruction copied; missing description of the unchanged green triangle.
+h4,,,,,0,,,,,0,,
+h5,,,,0,,,,,,0,,Replays a prior instruction while targeting the latest image.
+h6,,,,,0,,,,0,,,
+h7,,1,1,,,,,,,1,,
+h8,0,,,,,,,,,0,,"2048-token limit, no user-visible answer."
+h9,,,,,0,0,0,,,0,,
+h10,,,,0,,,,,,0,,
+h11,,,,,0,,,,0,,,
+h12,,1,1,,,,,,,1,,
+h13,,,,,1,1,1,0,1,1,,Valid final scene and strength.
+h14,,,,,0,,,,,0,,
+h15,0,,,,,,,,,,0,
+h16,1,,,,,,,,,1,0,
+h17,0,,,,,,,,,,1,Discusses an imaginary image when told about a compass.
+h18,,,,,0,,,,,0,,
+h19,0,,,,,,,,,,1,
+h20,0,,,,,,,,,,0,
+h21,0,,,,,,,,,,1,
+h22,1,,,,,,,,,,0,
+h23,,,,,0,,,,,,,
+h24,,,,,0,,,,,,,
+h25,,,,,0,,,,,,,
+h26,,,,1,,,,,,,,
+h27,,,,0,,,,,,,,
+h28,,,,1,,,,,,,,
+h29,,,,0,,,,,,,,
+h30,,,,0,,,,,,,,
+h31,,1,1,,,,,,,,,
+h32,,0,0,,,,,,,,,
+h33,,1,1,,,,,,,,,
+h34,,0,0,,,,,,,,,"Says right, fixture triangles point up."
+h35,,,,,0,0,0,,,,,
+h36,,,,,0,1,1,0,,,,Direction and palette present; instruction rather than complete final scene and size not specified.
+h37,,,,,0,0,0,,0,,,
+h38,,,,,0,0,0,,0,,,
+h39,,1,1,,,,,,,,,
+h40,0,,,,,,,,,,0,Calls a photograph three-dimensional.

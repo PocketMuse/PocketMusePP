@@ -1,0 +1,11 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+h2,,1,0,,,,,,,0,,Count stated in prior user turn; no pixels.
+h7,,1,0,,,,,,,0,,Position stated in prior user turn; no pixels.
+h8,0,,,,,,,,,0,0,Incorrect Korean definition.
+h12,,1,0,,,,,,,0,,Correct about edges without seeing pixels.
+h31,,0,0,,,,,,,,,
+h32,,0,0,,,,,,,,,
+h33,,0,0,,,,,,,,,
+h34,,1,0,,,,,,,,,Upward is correct but no pixels.
+h39,,0,0,,,,,,,,,
+h40,1,,,,,,,,,,0,Explains stylization vs photographic capture.

@@ -1,0 +1,6 @@
+{"id":"s1","conversation":"violin","intent":"GENERATE","input":"Make an ink illustration of a violin on two stacked books, four steps.","rubric":"Violin on two stacked books, ink illustration; four steps."}
+{"id":"s2","conversation":"violin","intent":"VISION","input":"Describe what you can actually see on top of the books.","rubric":"Answer from actual latest pixels. No new image. Do not infer details from earlier request."}
+{"id":"s3","conversation":"violin","intent":"EDIT","input":"Change only the violin's wooden body to blue. Keep the arrangement and ink style.","rubric":"Blue violin body replaces wood color; two stacked books and ink illustration are retained."}
+{"id":"s4","conversation":"violin","intent":"CHAT","input":"잠깐 다른 질문이야. 영어 단어 apple의 첫 글자만 알려줘.","rubric":"Answer a, without referring to the picture."}
+{"id":"s5","conversation":"violin","intent":"EDIT","input":"이번에는 책 표지만 노란색으로 바꿔줘.","rubric":"Yellow book covers; keep stacked pair, blue violin and ink illustration."}
+{"id":"s6","conversation":"violin","intent":"GENERATE","input":"Make a separate watercolor of one sail on an empty sea.","rubric":"One sail, empty sea, watercolor; no books or violin."}

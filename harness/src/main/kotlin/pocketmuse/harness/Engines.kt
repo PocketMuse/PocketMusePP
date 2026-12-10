@@ -2,7 +2,7 @@ package pocketmuse.harness
 
 enum class Finish { Stop, Limit, Cancelled }
 data class Reply(val text: String, val finish: Finish, val tokens: Int = 0, val loadUs: Long = 0,
-    val inferenceUs: Long = 0, val visionUs: Long = 0)
+    val inferenceUs: Long = 0, val visionUs: Long = 0, val inputTokens: Int? = null)
 
 /** A one-way stop request. Keep collecting events until the worker reports its terminal state. */
 class StopSignal {

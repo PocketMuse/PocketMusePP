@@ -1,0 +1,7 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+n1,,,,,1,,,,1,,,
+n2,,,,,,,,,,0,,No pixel input. SD output not archived for independent visual grading.
+n3,,,,,0,1,1,1,1,0,,Starts with three orange disks while also describing white middle.
+n4,0,,,,,,,,,,0,Mouse rather than mice.
+n5,,,,,0,1,1,1,,0,,Simultaneously column/row and three orange/white middle.
+n6,,,,,0,,,,,0,,Actually draws a mouse and disks rather than a silver trumpet.

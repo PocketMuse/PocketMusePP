@@ -1,0 +1,12 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+r1,1,,,,,,,,,,0,
+r2,,,,0,,,,,,,,Claims background was changed; no image.
+r3,,,,0,,,,,,,,
+r4,,,,,0,,,,,,,"Valid generation, omits requested watercolor."
+r5,,,,,,,,,,0,,"Pixels attached, 2048-token limit; no delivered answer."
+r6,,,,,0,0,0,,,0,,Claims edit completed; no SD call.
+r7,,,,,0,,,,,0,,Edits boat instead of generating separate lemons; depicts lemon leaves.
+r8,,,,0,,,,,,0,,Invalid English prompt blocks wrong-target planner; no explanation.
+r9,0,,,,,,,,,,0,Uses 보리야 as the cat's name.
+r10,0,,,,,,,,,0,0,Repeats previous answer with 보리야 as the name.
+r11,,,,,0,,,,,,,

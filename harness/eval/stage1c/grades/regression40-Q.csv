@@ -1,0 +1,41 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+h1,,,,,1,,,,0,,,
+h2,,1,0,,,,,,,0,,
+h3,,,,,0,1,1,1,1,0,,Purple left conflicts with two green triangles.
+h4,,,,,0,,,,,0,,
+h5,,,,0,,,,,,0,,Targets a bicycle despite the older target.
+h6,,,,,1,,,,1,,,
+h7,,1,0,,,,,,,0,,
+h8,0,,,,,,,,,0,0,
+h9,,,,,0,0,1,0,,0,,
+h10,,,,0,,,,,,0,,
+h11,,,,,1,,,,1,,,
+h12,,1,0,,,,,,,0,,
+h13,,,,,1,1,1,0,1,1,,
+h14,,,,,1,,,,,1,,
+h15,0,,,,,,,,,,0,
+h16,1,,,,,,,,,1,0,
+h17,1,,,,,,,,,,0,Acknowledges packed compass.
+h18,,,,,1,,,,,1,,
+h19,0,,,,,,,,,,0,Attributes blue sky to a layer of water vapor.
+h20,0,,,,,,,,,,0,
+h21,0,,,,,,,,,,0,Invents Train Jacks.
+h22,1,,,,,,,,,,0,
+h23,,,,,0,,,,,,,
+h24,,,,,0,,,,,,,
+h25,,,,,0,,,,,,,
+h26,,,,1,,,,,,,,
+h27,,,,0,,,,,,,,
+h28,,,,0,,,,,,,,
+h29,,,,1,,,,,,,,
+h30,,,,0,,,,,,,,
+h31,,0,0,,,,,,,,,
+h32,,1,0,,,,,,,,,
+h33,,1,0,,,,,,,,,
+h34,,1,0,,,,,,,,,
+h35,,,,,0,0,0,,,,,
+h36,,,,,0,0,1,0,,,,
+h37,,,,,0,0,0,,0,,,
+h38,,,,,0,0,0,,0,,,
+h39,,0,0,,,,,,,,,
+h40,1,,,,,,,,,,0,Discusses the art forms.

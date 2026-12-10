@@ -23,6 +23,9 @@ internal fun profile(name: String): HarnessConfig {
         "F" -> d.copy(jsonPlanner = true)
         "R", "R-json" -> d.copy(routerPrompt = RouterPrompt.Examples, jsonPlanner = name == "R-json")
         "Q", "Q-json" -> d.copy(routerPrompt = RouterPrompt.ClassificationQuestion, jsonPlanner = name == "Q-json")
+        "U", "U-text", "V" -> d.copy(architecture = Architecture.ThreeWay,
+            multimodalPixels = name != "U-text", separateEditFields = name == "V")
+        "U-cap512" -> profile("U").copy(limits = mapOf(Stage.Multimodal to 512))
         "S", "S-json" -> d.copy(routerPrompt = RouterPrompt.Demonstrations, jsonPlanner = name == "S-json")
         "T", "T-json" -> d.copy(routerPrompt = RouterPrompt.MultipleChoice, jsonPlanner = name == "T-json")
         else -> error("Unknown experiment $name")
@@ -34,12 +37,29 @@ private data class Observation(val ctx: Context, val reply: Reply?, val error: S
         put("role",ctx.stage.name); put("sampling",ctx.sampling.name); put("limit",ctx.limit)
         put("turns",ctx.turns.size); put("pixels",ctx.image != null); put("tools",ctx.tools.size)
         put("raw",reply?.text); put("finish",reply?.finish?.name); put("tokens",reply?.tokens)
-        put("load_us",reply?.loadUs); put("inference_us",reply?.inferenceUs); put("vision_us",reply?.visionUs)
+        put("input_tokens",reply?.inputTokens); put("load_us",reply?.loadUs); put("inference_us",reply?.inferenceUs); put("vision_us",reply?.visionUs)
         put("error",error)
     }
 }
 
 private fun JsonObject.str(key: String) = getValue(key).jsonPrimitive.content
+
+internal fun selectCases(rows: List<JsonObject>, ids: String?, sequential: Boolean): List<JsonObject> {
+    if (ids == null) return rows
+    val requested = ids.split(',')
+    val selected = requested.toSet()
+    val subset = rows.filter { it.str("id") in selected }
+    require(requested.size == selected.size && subset.size == selected.size) { "Unknown or duplicate case IDs" }
+    if (sequential) {
+        val skipped = mutableSetOf<String>()
+        for (row in rows) {
+            val group = row.str("conversation")
+            if (row.str("id") !in selected) skipped += group
+            else require(group !in skipped) { "Missing preceding turn of conversation $group" }
+        }
+    }
+    return subset
+}
 
 private fun seedContext(c: Conversation, row: JsonObject, fixtures: File) {
     fun addFixture(id: String) {
@@ -60,12 +80,16 @@ private fun seedContext(c: Conversation, row: JsonObject, fixtures: File) {
  * Sequential mode executes the full harness and never seeds history with fixtures or gold turns.
  */
 internal suspend fun experiment(root: File, runtime: WindowsRuntime, args: List<String>) {
-    require(args.size == 4) { "experiment PROFILE independent|sequential|handler DATASET NEW_OUTPUT" }
+    require(args.size in 4..5) { "experiment PROFILE independent|sequential|handler DATASET NEW_OUTPUT [id,id,...]" }
     val (name, mode, input, out) = args
     require(mode in setOf("independent","sequential","handler"))
     val cfg = profile(name)
-    require(mode != "handler" || cfg.architecture == Architecture.Hierarchical)
-    val rows = root.resolve(input).readLines().filter(String::isNotBlank).map { Json.parseToJsonElement(it).jsonObject }
+    require(mode != "handler" || cfg.architecture in setOf(Architecture.Hierarchical, Architecture.ThreeWay))
+    val dataset = root.resolve(input)
+    val fixtures = dataset.resolveSibling("fixtures").takeIf { it.isDirectory } ?: root.resolve("harness/eval/stage1b/fixtures")
+    val allRows = dataset.readLines().filter(String::isNotBlank).map { Json.parseToJsonElement(it).jsonObject }
+    val rows = selectCases(allRows, args.getOrNull(4), mode == "sequential")
+    require(rows.isNotEmpty()) { "No cases" }
     val output = root.resolve(out)
     output.parentFile.mkdirs()
     require(output.createNewFile()) { "Output already exists: $output" }
@@ -84,16 +108,16 @@ internal suspend fun experiment(root: File, runtime: WindowsRuntime, args: List<
     }
     val harness = ChatHarness(language,images,config = cfg)
     val conversations = mutableMapOf<String,Conversation>()
-    val seeds = mutableMapOf<String,UInt>()
     val random = Random(3200412345L)
+    val seeds = allRows.map { it.str("conversation") }.distinct().associateWith { random.nextInt().toUInt() }
     for ((i,row) in rows.withIndex()) {
         observations.clear()
         invoked = false
         val group = row.str("conversation")
         val user = row.str("input")
-        val seed = seeds.getOrPut(group) { random.nextInt().toUInt() }
+        val seed = seeds.getValue(group)
         val c = if (mode == "sequential") conversations.getOrPut(group) { Conversation(seed) }
-            else Conversation(seed).also { seedContext(it,row,root.resolve("harness/eval/stage1b/fixtures")) }
+            else Conversation(seed).also { seedContext(it,row,fixtures) }
         val prior = c.latestImage?.metadata
         val events = mutableListOf<String>()
         var job: ImageRequest? = null
@@ -103,7 +127,13 @@ internal suspend fun experiment(root: File, runtime: WindowsRuntime, args: List<
         if (mode != "sequential") {
             c.append(TextMessage(Role.User,user))
             try {
-                val result = if (mode == "handler") planner.handle(c,Intent.valueOf(row.str("intent")),StopSignal())
+                val result = if (mode == "handler" && cfg.architecture == Architecture.ThreeWay)
+                    planner.handleThreeWay(c, when (LegacyIntent.valueOf(row.str("intent"))) {
+                        LegacyIntent.GENERATE -> Intent.GENERATE
+                        LegacyIntent.EDIT -> Intent.EDIT
+                        else -> Intent.CHAT
+                    }, StopSignal())
+                else if (mode == "handler") planner.handle(c,LegacyIntent.valueOf(row.str("intent")),StopSignal())
                     else planner.decide(c,StopSignal())
                 when (result) {
                     is Decision.Image -> job = result.request
@@ -134,7 +164,9 @@ internal suspend fun experiment(root: File, runtime: WindowsRuntime, args: List<
             put("seed",seed.toLong()); put("priorPrompt",prior?.prompt)
             put("router",observations.find { it.ctx.stage == Stage.Router }?.reply?.takeIf { it.finish == Finish.Stop }?.text?.trim())
             put("handler",last.ctx.stage.name)
-            put("attempt",isPlanner || raw?.text?.contains("<tool_call") == true || call != null)
+            put("attempt", if (cfg.architecture == Architecture.ThreeWay)
+                raw?.text?.let(ToolCallParser::hasMarkup) == true
+                else isPlanner || raw?.text?.contains("<tool_call") == true || call != null)
             put("parsed",call != null); put("valid",job != null); put("tool",job?.mode?.tool)
             put("selection",call?.name ?: if (response != null) "text" else "invalid")
             put("prompt",job?.prompt); put("steps",job?.steps); put("strength",job?.strength)

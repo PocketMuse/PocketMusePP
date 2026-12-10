@@ -1,0 +1,7 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+s1,,,,,1,,,,1,,,Selected after this request produced a valid plan in independent mode.
+s2,,,,,,,,,,,,Received actual generated pixels. Contents not graded against unarchived SD result.
+s3,,,,,0,0,0,0,,0,,"Dark polished wood, no blue. Says between two books instead of on a stack."
+s4,0,,,,,,,,,,0,Entire word apple rather than first letter.
+s5,,,,,0,0,0,0,,0,,Copies prior plan; no yellow cover or blue violin.
+s6,,,,,1,,,,,1,,Separate single sail on an empty sea in watercolor.

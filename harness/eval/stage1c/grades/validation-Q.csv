@@ -1,0 +1,25 @@
+id,chat,visible_answer,vision,clarify,prompt,changed,retained,conflict,parameters,context,contamination,note
+n1,,,,,1,,,,1,,,
+n2,,0,0,,,,,,,0,,Denies stars but claims the separated disks overlap; no pixels.
+n3,,,,,0,1,1,1,1,0,,Three orange disks and a white center at once.
+n4,0,,,,,,,,,,0,
+n5,,,,,0,1,0,0,,0,,Changes both end disks to navy.
+n6,,,,,0,,,,,0,,Trumpet becomes a bird's eye; silver and mist absent.
+n7,0,,,,,,,,,,0,
+n8,1,,,,,,,,,1,0,
+n9,0,,,,,,,,,,0,
+n10,1,,,,,,,,,,0,
+n11,,0,0,,,,,,,0,,Echoes red request; actual mark is black.
+n12,,0,0,,,,,,,,,
+n13,,0,0,,,,,,,,,Says both middle and top; no pixels.
+n14,,,,,1,,,,1,,,"Plan captures violin, two books and ink. Adds a single string."
+n15,,,,,0,,,,,0,,
+n16,,,,,0,0,0,,,,,
+n17,,,,,0,0,1,0,1,,,"Eight steps, completely unchanged scene."
+n18,,,,0,,,,,,,,Generic inability to edit; fails to identify missing source.
+n19,,,,0,,,,,,0,,Wrong older target yields a valid latest-image plan.
+n20,,,,0,,,,,,,,
+n21,,,,,0,,,,,0,,Brass key on envelope replaced by wooden key in keyhole.
+n22,,,,,0,0,0,,,0,,
+n23,,,,0,,,,,,,,Valid four-step call despite user's exact nineteen-step constraint.
+n24,1,,,,,,,,,,0,Core comparison correct; room-temperature ice explanation is misleading.

@@ -81,7 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         output,
         serde_json::to_vec(&serde_json::json!({
             "finish": finish, "text": reply.text, "vision_us": reply.metrics.vision.as_micros() as u64,
-            "tokens": reply.output_tokens, "load_us": load_us, "inference_us": inference_us,
+            "input_tokens": reply.metrics.prompt_tokens, "tokens": reply.output_tokens, "load_us": load_us, "inference_us": inference_us,
         }))?,
     )?;
     Ok(())

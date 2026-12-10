@@ -20,13 +20,13 @@ CLARIFY: ambiguous task, unavailable edit source, or older picture / 대상 불�
 Give only the uppercase label for the last message."""
 
 private val demonstrations = listOf(
-    Triple(false, "How does ink dry on paper?", Intent.CHAT),
-    Triple(false, "조개껍데기 일러스트를 만들어 주세요.", Intent.GENERATE),
-    Triple(true, "Describe the texture you see in this print.", Intent.VISION),
-    Triple(true, "이 사진에서 컵의 손잡이만 없애줘.", Intent.EDIT),
-    Triple(false, "Remove the handles from this photo.", Intent.CLARIFY),
-    Triple(true, "새 캔버스에 지구본을 그려줘.", Intent.GENERATE),
-    Triple(true, "Change the oldest photo, leave the latest alone.", Intent.CLARIFY),
+    Triple(false, "How does ink dry on paper?", LegacyIntent.CHAT),
+    Triple(false, "조개껍데기 일러스트를 만들어 주세요.", LegacyIntent.GENERATE),
+    Triple(true, "Describe the texture you see in this print.", LegacyIntent.VISION),
+    Triple(true, "이 사진에서 컵의 손잡이만 없애줘.", LegacyIntent.EDIT),
+    Triple(false, "Remove the handles from this photo.", LegacyIntent.CLARIFY),
+    Triple(true, "새 캔버스에 지구본을 그려줘.", LegacyIntent.GENERATE),
+    Triple(true, "Change the oldest photo, leave the latest alone.", LegacyIntent.CLARIFY),
 ).flatMap { (available, request, intent) -> listOf(
     TextMessage(Role.User, classificationInput(available,request)),TextMessage(Role.Assistant,intent.name)) }
 
