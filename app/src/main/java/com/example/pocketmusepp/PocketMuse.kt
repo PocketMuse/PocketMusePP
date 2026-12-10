@@ -38,10 +38,13 @@ internal val Muted = Color(0xFFB4B5BD)
 internal val Accent = Color(0xFFB9D3FF)
 internal val Outline = Color(0xFF55565E)
 private enum class Tab { Chat, Gallery, Market }
-private const val QWEN_LABEL = "Qwen3.5 0.8B"
+internal const val QWEN_LABEL = "Qwen3.5 0.8B"
 
 @Composable
-internal fun PocketMuse(model: ChatViewModel) {
+internal fun PocketMuse(
+    model: ChatViewModel,
+    market: @Composable (onBundledDetails: () -> Unit) -> Unit,
+) {
     val state by model.session.state.collectAsStateWithLifecycle()
     val selected by model.selected.collectAsStateWithLifecycle()
     val chat = state.chats.firstOrNull { it.id == selected }
@@ -101,19 +104,7 @@ internal fun PocketMuse(model: ChatViewModel) {
                                     Text("아직 저장된 이미지가 없어요", color = Muted)
                                 }
                             }
-                            Tab.Market -> Column(Modifier.padding(24.dp)) {
-                                Text("Market", fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(20.dp))
-                                Text("내 모델", color = Muted)
-                                Spacer(Modifier.height(12.dp))
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Panel)
-                                    .clickable { details = true }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SymbolView(Symbol.Chat)
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(QWEN_LABEL, modifier = Modifier.weight(1f))
-                                    Text("설치됨", color = Accent, fontSize = 13.sp)
-                                }
-                            }
+                            Tab.Market -> market { details = true }
                         }
                     }
                     SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))

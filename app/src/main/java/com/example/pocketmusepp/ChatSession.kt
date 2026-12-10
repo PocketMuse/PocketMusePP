@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -27,12 +26,6 @@ internal data class SessionState(
     val deleting: Set<String> = emptySet(),
     val notice: String? = null,
 )
-
-class PocketMuseApp : Application() {
-    internal val session by lazy {
-        ChatSession(ConversationStore(File(filesDir, "conversations")), ChatEngine(this)::generate)
-    }
-}
 
 internal class ChatViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     val session = (app as PocketMuseApp).session

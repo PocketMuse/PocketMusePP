@@ -2,6 +2,11 @@ package com.example.pocketmusepp
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.pocketmusepp.catalog.*
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,9 +18,19 @@ import org.robolectric.annotation.Config
 class PocketMuseTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Before fun useOfflineCatalog() {
+        compose.activityRule.scenario.onActivity { activity ->
+            val factory = viewModelFactory {
+                initializer { MarketViewModel(CatalogRepository { ModelsResponse(emptyList(), PageMetadata()) }) }
+            }
+            ViewModelProvider(activity, factory)[MarketViewModel::class.java]
+        }
+    }
+
     @Test fun unsentDraftSurvivesTabChangeAndRotation() {
         compose.onNode(hasSetTextAction()).performTextInput("보낼 내용")
         compose.onNodeWithText("Market").performClick()
+        compose.onNodeWithText("Text").performClick()
         compose.onNodeWithText("내 모델").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Chat").performClick()
@@ -47,6 +62,7 @@ class PocketMuseTest {
         option.assertIsDisplayed().assertIsSelected().performClick()
         option.assertDoesNotExist()
         compose.onNodeWithText("Market").performClick()
+        compose.onNodeWithText("Text").performClick()
         compose.onNodeWithText("Qwen3.5 0.8B").assertIsDisplayed().performClick()
         compose.onNodeWithText("확인").performClick()
         compose.onNodeWithText("Gallery").performClick()
