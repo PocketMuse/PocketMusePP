@@ -24,10 +24,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -41,17 +44,21 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
     val ownsReply = busy && chat?.id == state.activeId
     val canCompose = state.ready && !busy && chat?.id !in state.deleting
     val keyboard = LocalSoftwareKeyboardController.current
+    var controlsHeightPx by remember { mutableIntStateOf(0) }
+    val controlsHeight = with(LocalDensity.current) { controlsHeightPx.toDp() }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (chat == null) {
-                Text("PocketMuse", Modifier.align(Alignment.Center), fontSize = 42.sp,
-                    fontFamily = FontFamily.Serif, color = Muted.copy(alpha = .65f), letterSpacing = (-1.2).sp)
+                Box(Modifier.fillMaxSize().padding(bottom = controlsHeight), contentAlignment = Alignment.Center) {
+                    Text("PocketMuse", fontSize = 42.sp, fontFamily = FontFamily.Serif,
+                        color = Muted.copy(alpha = .65f), letterSpacing = (-1.2).sp)
+                }
             } else key(chat.id) {
-                Transcript(chat, state.frame.takeIf { ownsReply }, gallery, onImage)
+                Transcript(chat, state.frame.takeIf { ownsReply }, gallery, onImage, controlsHeight)
             }
-        }
-        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomStart).onSizeChanged { controlsHeightPx = it.height }
+                .padding(start = 14.dp, end = 14.dp, bottom = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.clip(CircleShape).background(SurfaceRaised).clickable(onClick = onModel)
                     .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SymbolView(Symbol.Chat)
@@ -61,7 +68,8 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
                 }
                 imageControls()
             }
-            Spacer(Modifier.height(9.dp))
+        }
+        Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
             val hint = when {
                 !state.ready -> "대화 기록을 불러오고 있어요"
                 chat?.id in state.deleting -> "대화를 삭제하고 있어요"
@@ -101,7 +109,7 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
 
 @Composable
 private fun Transcript(chat: Conversation, frame: ImageFrame?, gallery: GalleryState?,
-    onImage: (String) -> Unit) {
+    onImage: (String) -> Unit, controlsHeight: Dp) {
     val list = rememberLazyListState(initialFirstVisibleItemIndex = chat.messages.size)
     var follow by remember { mutableStateOf(true) }
     LaunchedEffect(list) {
@@ -109,12 +117,13 @@ private fun Transcript(chat: Conversation, frame: ImageFrame?, gallery: GalleryS
             if (scrolling) follow = !more
         }
     }
-    LaunchedEffect(chat.messages.size, chat.messages.lastOrNull()?.text?.length, frame != null) {
+    LaunchedEffect(chat.messages.size, chat.messages.lastOrNull()?.text?.length, frame != null, controlsHeight) {
         if (follow && chat.messages.isNotEmpty()) {
             list.scrollToItem(chat.messages.size)
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(14.dp),
+    LazyColumn(Modifier.fillMaxSize(), state = list,
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 14.dp + controlsHeight),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(chat.messages, key = { it.id }) { message ->
             val user = message.role == "user"
