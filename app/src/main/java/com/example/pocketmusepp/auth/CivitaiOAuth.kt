@@ -10,6 +10,8 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import net.openid.appauth.AppAuthConfiguration
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
@@ -18,6 +20,26 @@ import net.openid.appauth.AuthorizationService
 import net.openid.appauth.AuthorizationServiceConfiguration
 import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenRequest
+
+private const val MODELS_READ = "ModelsRead"
+private const val MODELS_READ_BIT = 4uL
+
+internal fun grantsModelsRead(scope: String?): Boolean {
+    if (scope.isNullOrBlank()) return false
+    // Civitai also emits the decimal mask as a singleton array. AppAuth exposes its JSON text.
+    val mask = if (scope.startsWith('[')) {
+        try {
+            Json.decodeFromString<List<String>>(scope).singleOrNull() ?: return false
+        } catch (_: SerializationException) {
+            return false
+        }
+    } else {
+        if (MODELS_READ in scope.split(' ')) return true
+        scope
+    }
+    if (mask.any { it !in '0'..'9' }) return false
+    return mask.toULongOrNull()?.let { it and MODELS_READ_BIT != 0uL } == true
+}
 
 internal object CivitaiOAuth {
     private val redirect = "https://pocketmuse.github.io/oauth/callback/".toUri()
@@ -28,7 +50,7 @@ internal object CivitaiOAuth {
 
     fun authorizationRequest(): AuthorizationRequest = AuthorizationRequest.Builder(
         configuration, CIVITAI_CLIENT_ID, ResponseTypeValues.CODE, redirect
-    ).setScope("UserRead").setNonce(null).build()
+    ).setScope(MODELS_READ).setNonce(null).build()
 
     fun verifiedRedirect(uri: Uri): Uri? {
         if (!uri.isHierarchical || uri.scheme != redirect.scheme ||
@@ -126,8 +148,10 @@ internal class AppAuthRemote(
                             continuation.resumeWithException(SessionRejected())
                         response?.tokenType.equals("Bearer", ignoreCase = true) &&
                             !access.isNullOrEmpty() && access.all { it in '!'..'~' } && (refresh == null || refresh.isNotBlank()) &&
-                            expiry != null && expiry > System.currentTimeMillis() ->
-                            continuation.resume(TokenPair(access, refresh, expiry))
+                            expiry != null && expiry > System.currentTimeMillis() -> {
+                            val modelsRead = grantsModelsRead(response.scope ?: request.scope)
+                            continuation.resume(TokenPair(access, refresh, expiry, modelsRead))
+                        }
                         else -> continuation.resumeWithException(IOException("Civitai token request failed"))
                     }
                 }

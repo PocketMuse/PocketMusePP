@@ -2,6 +2,7 @@ package com.example.pocketmusepp.auth
 
 import java.io.IOException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +18,7 @@ internal sealed interface AuthState {
     data object Initializing : AuthState
     data class Disconnected(val revocationUnconfirmed: Boolean = false) : AuthState
     data object Connecting : AuthState
-    data class Connected(val profile: CivitaiProfile) : AuthState
+    data class Connected(val profile: CivitaiProfile, val modelsRead: Boolean = false) : AuthState
     data object ReauthenticationRequired : AuthState
     data object Disconnecting : AuthState
     data class Error(val operation: AuthOperation, val hasSession: Boolean = false) : AuthState
@@ -32,7 +33,12 @@ internal sealed interface BrowserResult {
 }
 
 @Serializable
-internal data class TokenPair(val accessToken: String, val refreshToken: String? = null, val expiresAtMillis: Long) {
+internal data class TokenPair(
+    val accessToken: String,
+    val refreshToken: String? = null,
+    val expiresAtMillis: Long,
+    val modelsRead: Boolean = false
+) {
     override fun toString() = "TokenPair(expiresAtMillis=$expiresAtMillis)"
 }
 
@@ -83,7 +89,8 @@ internal class AuthManager(
     fun beginAuthorization(expectedState: String): Boolean {
         val current = state.value
         if (current !is AuthState.Disconnected && current != AuthState.ReauthenticationRequired &&
-            current != AuthState.Error(AuthOperation.Login)
+            current != AuthState.Error(AuthOperation.Login) &&
+            !(current is AuthState.Connected && !current.modelsRead)
         ) return false
         pendingAuthorizationState = expectedState
         mutableState.value = AuthState.Connecting
@@ -94,7 +101,8 @@ internal class AuthManager(
         val expectedState = pendingAuthorizationState ?: return
         pendingAuthorizationState = null
         when {
-            result == BrowserResult.Canceled -> mutableState.value = AuthState.Disconnected()
+            result == BrowserResult.Canceled -> mutableState.value =
+                profile?.let { AuthState.Connected(it, tokens?.modelsRead == true) } ?: AuthState.Disconnected()
             result is BrowserResult.Code && result.state == expectedState -> scope.launch {
                 sessionLock.withLock {
                     val issued = try {
@@ -103,6 +111,7 @@ internal class AuthManager(
                         mutableState.value = AuthState.Error(AuthOperation.Login)
                         return@withLock
                     }
+                    profile = null
                     tokens = issued
                     needsWrite = true
                     updateSession()
@@ -111,6 +120,27 @@ internal class AuthManager(
             else -> mutableState.value = AuthState.Error(AuthOperation.Login)
         }
     }
+
+    // Token rotation must finish persisting the replacement even if the transfer is cancelled.
+    suspend fun downloadToken(): String? = scope.async {
+        sessionLock.withLock {
+            if (state.value !is AuthState.Connected || tokens?.modelsRead != true) return@withLock null
+            updateSession()
+            tokens?.takeIf { it.modelsRead && state.value is AuthState.Connected }?.accessToken
+        }
+    }.await()
+
+    suspend fun rejectDownloadToken(rejected: String) = scope.async {
+        sessionLock.withLock {
+            if (tokens?.accessToken == rejected) {
+                try {
+                    invalidateSession()
+                } catch (_: IOException) {
+                    mutableState.value = AuthState.Error(AuthOperation.Session, hasSession = true)
+                }
+            }
+        }
+    }.await()
 
     fun onForeground() {
         scope.launch {
@@ -167,7 +197,8 @@ internal class AuthManager(
 
     private suspend fun updateSession() {
         var current = tokens ?: return
-        try {
+        val previous = state.value
+        val next = try {
             persistPendingTokens()
             val remaining = current.expiresAtMillis - nowMillis()
             if (remaining <= 0 || (current.refreshToken != null && remaining <= REFRESH_WINDOW_MILLIS)) {
@@ -181,17 +212,20 @@ internal class AuthManager(
                     remote.userInfo(current.accessToken)
                 }
             }
-            mutableState.value = AuthState.Connected(checkNotNull(profile))
             if (current.refreshToken == null) scheduleExpiry(current)
+            AuthState.Connected(checkNotNull(profile), current.modelsRead)
         } catch (_: SessionRejected) {
             try {
-                invalidateSession()
+                clearSession()
+                AuthState.ReauthenticationRequired
             } catch (_: IOException) {
-                mutableState.value = AuthState.Error(AuthOperation.Session, hasSession = true)
+                AuthState.Error(AuthOperation.Session, hasSession = true)
             }
         } catch (_: IOException) {
-            mutableState.value = AuthState.Error(AuthOperation.Session, hasSession = true)
+            AuthState.Error(AuthOperation.Session, hasSession = true)
         }
+        // A browser authorization can start while the previous session's refresh is suspended.
+        mutableState.compareAndSet(previous, next)
     }
 
     private fun scheduleExpiry(session: TokenPair) {
@@ -199,13 +233,14 @@ internal class AuthManager(
         expiry = scope.launch {
             delay((session.expiresAtMillis - nowMillis()).coerceAtLeast(0))
             sessionLock.withLock {
-                if (tokens == session) updateSession()
+                if (tokens == session && state.value is AuthState.Connected) updateSession()
             }
         }
     }
 
     private suspend fun rotate(current: TokenPair): TokenPair =
-        remote.refresh(current.refreshToken ?: throw SessionRejected()).also { replaceTokens(it) }
+        remote.refresh(current.refreshToken ?: throw SessionRejected())
+            .also { replaceTokens(it) }
 
     private suspend fun replaceTokens(replacement: TokenPair) {
         tokens = replacement

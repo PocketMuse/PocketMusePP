@@ -2,6 +2,7 @@ package com.example.pocketmusepp.auth
 
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -17,6 +18,91 @@ class AuthManagerTest {
     private val profile = CivitaiProfile("42", "creator")
     private val issued = TokenPair("generated-access-1", "generated-refresh-1", 3600_000)
     private val rotated = TokenPair("generated-access-2", "generated-refresh-2", 7200_000)
+
+    @Test
+    fun olderProfileRefreshCannotFinishAnInFlightDownloadAuthorization() = runTest {
+        var now = 0L
+        val reply = CompletableDeferred<TokenPair>()
+        val remote = FakeRemote().apply {
+            refreshResponse = { reply.await() }
+            loginResponse = rotated.copy(modelsRead = true)
+        }
+        val auth = AuthManager(this, MemoryStore(issued), remote) { now }
+        runCurrent()
+        now = issued.expiresAtMillis - 1
+        auth.onForeground()
+        runCurrent()
+        assertEquals(1, remote.refreshes)
+        assertEquals(true, auth.beginAuthorization("upgrade"))
+        reply.complete(rotated)
+        runCurrent()
+        assertSame(AuthState.Connecting, auth.state.value)
+        auth.finishAuthorization(BrowserResult.Code("upgrade", "synthetic", "verifier"))
+        runCurrent()
+        assertEquals(AuthState.Connected(profile, modelsRead = true), auth.state.value)
+    }
+
+    @Test
+    fun reconnectingWithCivitaiArrayGrantEnablesTheWaitingDownload() = runTest {
+        val store = MemoryStore(issued)
+        val remote = FakeRemote().apply {
+            loginResponse = rotated.copy(modelsRead = grantsModelsRead("""["5"]"""))
+        }
+        val auth = AuthManager(this, store, remote) { 0 }
+        runCurrent()
+        assertNull(auth.downloadToken())
+        assertEquals(true, auth.beginAuthorization("upgrade"))
+        auth.finishAuthorization(BrowserResult.Code("upgrade", "synthetic", "verifier"))
+        runCurrent()
+        assertEquals(AuthState.Connected(profile, modelsRead = true), auth.state.value)
+        assertEquals(rotated.accessToken, auth.downloadToken())
+        assertEquals(true, store.tokens?.modelsRead)
+    }
+
+    @Test
+    fun rejectedDownloadOnlyInvalidatesTheMatchingSession() = runTest {
+        val store = MemoryStore(issued.copy(modelsRead = true))
+        val auth = AuthManager(this, store, FakeRemote()) { 0 }
+        runCurrent()
+        auth.rejectDownloadToken("stale")
+        assertEquals(issued.accessToken, auth.downloadToken())
+        auth.rejectDownloadToken(issued.accessToken)
+        assertNull(auth.downloadToken())
+        assertNull(store.tokens)
+        assertSame(AuthState.ReauthenticationRequired, auth.state.value)
+    }
+
+    @Test
+    fun cancellingInstallDoesNotLoseRotatedCredentialsOrRestoreDroppedScope() = runTest {
+        var now = 0L
+        val store = MemoryStore(issued.copy(modelsRead = true))
+        val gate = CompletableDeferred<TokenPair>()
+        val remote = FakeRemote().apply { refreshResponse = { gate.await() } }
+        val auth = AuthManager(this, store, remote) { now }
+        runCurrent()
+        now = issued.expiresAtMillis
+        val caller = launch { auth.downloadToken() }
+        runCurrent()
+        assertEquals(1, remote.refreshes)
+        caller.cancel()
+        gate.complete(rotated)
+        runCurrent()
+        assertEquals(rotated, store.tokens)
+        assertNull(auth.downloadToken())
+    }
+
+    @Test
+    fun oldProfileOnlyTokenCannotStartDownloadsAndLogoutRevokesAccess() = runTest {
+        val legacy = AuthManager(this, MemoryStore(issued), FakeRemote()) { 0 }
+        advanceUntilIdle()
+        assertNull(legacy.downloadToken())
+        val auth = AuthManager(this, MemoryStore(issued.copy(modelsRead = true)), FakeRemote()) { 0 }
+        advanceUntilIdle()
+        assertEquals(issued.accessToken, auth.downloadToken())
+        auth.disconnect()
+        advanceUntilIdle()
+        assertNull(auth.downloadToken())
+    }
 
     @Test
     fun loginChecksStateAndConsumesResultOnlyOnce() = runTest {
@@ -208,6 +294,7 @@ class AuthManagerTest {
 
     private inner class FakeRemote : AuthRemote {
         var exchanges = 0
+        var loginResponse = issued
         val refreshedTokens = mutableListOf<String>()
         val refreshes get() = refreshedTokens.size
         var revokedToken: String? = null
@@ -217,7 +304,7 @@ class AuthManagerTest {
 
         override suspend fun exchange(result: BrowserResult.Code): TokenPair {
             exchanges++
-            return issued
+            return loginResponse
         }
 
         override suspend fun refresh(refreshToken: String): TokenPair {

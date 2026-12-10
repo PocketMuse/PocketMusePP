@@ -54,7 +54,7 @@ class CivitaiAuthTest {
         assertEquals("auth.civitai.com", uri.host)
         assertEquals("/api/auth/oauth/authorize", uri.path)
         assertEquals("code", uri.getQueryParameter("response_type"))
-        assertEquals("UserRead", uri.getQueryParameter("scope"))
+        assertEquals("ModelsRead", uri.getQueryParameter("scope"))
         assertEquals("S256", uri.getQueryParameter("code_challenge_method"))
         assertTrue(!uri.getQueryParameter("code_challenge").isNullOrBlank())
         assertNull(uri.getQueryParameter("code_verifier"))
