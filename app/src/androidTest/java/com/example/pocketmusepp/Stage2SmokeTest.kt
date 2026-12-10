@@ -72,7 +72,9 @@ class Stage2SmokeTest {
             override fun read(id: String) = outputs[id]
         })
         val session = withContext(Dispatchers.Main) {
-            ChatSession(store, app.computeGate, ChatHarness(language, config = HarnessConfig.Q), engine::generate)
+            ChatSession(store, app.computeGate, { ChatHarness(language, config = HarnessConfig.Q) }) {
+                _, payload, stop -> engine.generate(payload, stop)
+            }
         }
         withTimeout(600000) {
             session.state.first { it.ready }

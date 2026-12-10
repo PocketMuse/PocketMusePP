@@ -1,6 +1,7 @@
 package com.example.pocketmusepp
 
 import android.app.Application
+import com.example.pocketmusepp.download.TextStage
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -40,6 +41,7 @@ internal data class SessionState(
 internal class ChatViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val pocketMuse = app as PocketMuseApp
     val session = pocketMuse.session
+    val textModels = pocketMuse.textModels
     val gallery = pocketMuse.gallery.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     fun refreshGallery() = pocketMuse.gallery.refresh()
@@ -88,7 +90,9 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
     fun send(text: String): Boolean {
         val useQ = BuildConfig.DEBUG && useHarness.value
         val image = if (useQ) imageModels.value.find { it.engine.modelId == imageModelId.value } else null
-        val id = session.send(selected.value, text, useQ, image) ?: return false
+        val current = textModels.state.value
+        if (current.stage == TextStage.Checking) return false
+        val id = session.send(selected.value, text, useQ, image, current.selected) ?: return false
         editDraft("")
         select(id)
         return true
@@ -99,8 +103,8 @@ internal class ChatViewModel(app: Application, private val saved: SavedStateHand
 internal class ChatSession(
     private val store: ConversationStore,
     private val gate: ComputeGate = ComputeGate(),
-    private val harness: ChatHarness? = null,
-    private val generate: (String, StopSignal) -> Flow<GenerationEvent>,
+    private val harness: ((TextModel) -> ChatHarness)? = null,
+    private val generate: (TextModel, String, StopSignal) -> Flow<GenerationEvent>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mutable = MutableStateFlow(SessionState())
@@ -144,13 +148,14 @@ internal class ChatSession(
         }
     }
 
-    fun send(selected: String?, draft: String, useQ: Boolean = false, image: ImageSelection? = null): String? {
+    fun send(selected: String?, draft: String, useQ: Boolean = false, image: ImageSelection? = null,
+        model: TextModel = TextModel.Bundled): String? {
         require(!useQ || BuildConfig.DEBUG && harness != null)
         val text = draft.trim()
         if (text.isEmpty() || !state.value.ready || cancellation != null || selected in state.value.deleting) return null
         val previous = state.value.chats.find { it.id == selected } ?: Conversation(titleFrom(text))
         val prompt = previous.copy(messages = previous.messages + ChatMessage("user", text))
-        var reply = ChatMessage("assistant", "", ReplyStatus.generating)
+        var reply = ChatMessage("assistant", "", ReplyStatus.generating, modelId = model.id)
         var chat = prompt.copy(messages = prompt.messages + reply, updatedAt = Instant.now())
         val stop = StopSignal()
         cancellation = stop
@@ -160,10 +165,10 @@ internal class ChatSession(
             try {
                 save(chat)
                 reply = gate.run(stop) {
-                    if (useQ) harnessReply(previous, text, reply, image, stop)
+                    if (useQ) harnessReply(checkNotNull(harness)(model), previous, text, reply, image, stop)
                     else {
                         val payload = withContext(Dispatchers.IO) { store.inferencePayload(prompt) }
-                        val stopped = streamReply(payload, stop) { fragment ->
+                        val stopped = streamReply(model, payload, stop) { fragment ->
                             reply = reply.copy(text = reply.text + fragment)
                             chat = chat.withReply(reply)
                             publish(chat)
@@ -194,13 +199,13 @@ internal class ChatSession(
         return chat.id
     }
 
-    private suspend fun harnessReply(previous: Conversation, text: String, pending: ChatMessage,
+    private suspend fun harnessReply(engine: ChatHarness, previous: Conversation, text: String, pending: ChatMessage,
         image: ImageSelection?, stop: StopSignal): ChatMessage {
         val history = withContext(Dispatchers.IO) { store.snapshot(previous) }
         var result = pending
         var finishedImage: ImageMessage? = null
         var imageRequested = false
-        checkNotNull(harness).execute(history, text, stop, image?.engine).collect { event ->
+        engine.execute(history, text, stop, image?.engine).collect { event ->
             when (event) {
                 RequestStarted -> Unit
                 is TextDelta -> result = result.copy(text = event.text)
@@ -248,7 +253,7 @@ internal class ChatSession(
         mutable.update { state -> state.copy(chats = listOf(chat) + state.chats.filterNot { it.id == chat.id }) }
     }
 
-    private suspend fun streamReply(payload: String, stop: StopSignal,
+    private suspend fun streamReply(model: TextModel, payload: String, stop: StopSignal,
         append: (String) -> Conversation): Boolean = coroutineScope {
         val pending = Channel<Conversation>(Channel.CONFLATED)
         val writer = launch {
@@ -259,7 +264,7 @@ internal class ChatSession(
         }
         var stopped = false
         try {
-            generate(payload, stop).collect { event ->
+            generate(model, payload, stop).collect { event ->
                 when (event) {
                     is GenerationEvent.Text -> pending.trySend(append(event.fragment)).getOrThrow()
                     is GenerationEvent.End -> stopped = event.stopped

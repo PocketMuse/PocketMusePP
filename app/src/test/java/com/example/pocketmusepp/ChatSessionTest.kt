@@ -43,11 +43,44 @@ class ChatSessionTest {
         main.close()
     }
 
+    @Test fun switchingModelsPreservesHistoryAndSnapshotsEachTurn() = runBlocking {
+        withTimeout(10000) {
+            withContext(main) {
+                val calls = mutableListOf<TextModel>()
+                val session = ChatSession(store, harness = { model ->
+                    ChatHarness(LanguageEngine { ctx, _ ->
+                        calls += model
+                        Reply(if (ctx.stage == Stage.Router) "CHAT" else "third", Finish.Stop)
+                    }, config = HarnessConfig.Q)
+                }) { model, payload, _ -> flow {
+                    if (model == TextModel.TwoB) assertEquals("first", JSONArray(payload).getJSONObject(1).getString("text"))
+                    calls += model
+                    emit(GenerationEvent.Text(if (model == TextModel.Bundled) "first" else "second"))
+                    emit(GenerationEvent.End(false))
+                } }
+                session.state.first { it.ready }
+                val id = checkNotNull(session.send(null, "one"))
+                session.state.first { it.activeId == null }
+                session.send(id, "two", model = TextModel.TwoB)
+                assertNull(session.send(id, "overlap"))
+                session.state.first { it.activeId == null }
+                session.send(id, "three", useQ = true, model = TextModel.TwoB)
+                session.state.first { it.activeId == null }
+                session.send(id, "four")
+                session.state.first { it.activeId == null }
+                val replies = store.load().chats.single().messages.filter { it.role == "assistant" }
+                assertEquals(listOf("first", "second", "third", "first"), replies.map { it.text })
+                assertEquals(listOf(MODEL, TextModel.TwoB.id, TextModel.TwoB.id, MODEL), replies.map { it.modelId })
+                assertEquals(listOf(TextModel.Bundled, TextModel.TwoB, TextModel.TwoB, TextModel.TwoB, TextModel.Bundled), calls)
+            }
+        }
+    }
+
     @Test fun locksAllChatsUntilWorkerReturnsAndPersistsThePartialReply() = runBlocking {
         withTimeout(10000) {
             withContext(main) {
                 val releaseWorker = CompletableDeferred<Unit>()
-                val session = ChatSession(store) { _, stop -> flow {
+                val session = ChatSession(store) { _, _, stop -> flow {
                     emit(GenerationEvent.Text("부분 응답"))
                     releaseWorker.await()
                     emit(GenerationEvent.End(stop.cancelled))
@@ -125,7 +158,7 @@ class ChatSessionTest {
     @Test fun stalledStreamFlushesVisibleTextBeforeTheNextEvent() = runBlocking {
         withContext(main) {
             val finish = CompletableDeferred<Unit>()
-            val session = ChatSession(store) { _, _ -> flow {
+            val session = ChatSession(store) { _, _, _ -> flow {
                 emit(GenerationEvent.Text("한 조각"))
                 finish.await()
                 emit(GenerationEvent.End(false))
@@ -156,7 +189,7 @@ class ChatSessionTest {
                 File(dir, "attachments").mkdirs()
                 File(dir, "attachments/photo.jpg").writeText("fixture")
                 val finish = CompletableDeferred<Unit>()
-                val session = ChatSession(store) { _, _ -> flow {
+                val session = ChatSession(store) { _, _, _ -> flow {
                     finish.await()
                     emit(GenerationEvent.End(false))
                 } }
@@ -194,7 +227,7 @@ class ChatSessionTest {
     @Test fun generationFailureUnlocksInputAndPersistsTheError() = runBlocking {
         withTimeout(10000) {
             withContext(main) {
-                val session = ChatSession(store) { _, _ -> flow { error("모델 오류") } }
+                val session = ChatSession(store) { _, _, _ -> flow { error("모델 오류") } }
                 session.state.first { it.ready }
                 assertNotNull(session.send(null, "질문"))
                 session.state.first { it.activeId == null }
@@ -220,7 +253,7 @@ class ChatSessionTest {
                             "<tool_call><function=generate_image><parameter=prompt>red boat</parameter>" +
                                 "<parameter=steps>4</parameter></function></tool_call>", Finish.Stop)
                     }
-                    val session = ChatSession(store, harness = ChatHarness(language, config = HarnessConfig.Q)) { _, _ ->
+                    val session = ChatSession(store, harness = { ChatHarness(language, config = HarnessConfig.Q) }) { _, _, _ ->
                         error("unexpected streaming")
                     }
                     session.state.first { it.ready }
@@ -284,7 +317,7 @@ class ChatSessionTest {
                         return ImageData { byteArrayOf(calls.toByte()) }
                     }
                 }, 10)
-                val session = ChatSession(store, gate, ChatHarness(language, config = HarnessConfig.Q)) { _, _ ->
+                val session = ChatSession(store, gate, { ChatHarness(language, config = HarnessConfig.Q) }) { _, _, _ ->
                     error("streaming path")
                 }
                 session.state.first { it.ready }

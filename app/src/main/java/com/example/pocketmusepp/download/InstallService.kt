@@ -9,6 +9,7 @@ import android.text.format.Formatter
 import androidx.core.app.NotificationCompat
 import com.example.pocketmusepp.MainActivity
 import com.example.pocketmusepp.PocketMuseApp
+import com.example.pocketmusepp.TextModel
 import kotlinx.coroutines.*
 
 internal fun ModelInstall.progressText(context: Context): String {
@@ -20,6 +21,7 @@ internal fun ModelInstall.progressText(context: Context): String {
 
 class InstallService : Service() {
     private val installs get() = (application as PocketMuseApp).installs
+    private val textModels get() = (application as PocketMuseApp).textModels
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val notifications by lazy { getSystemService(NotificationManager::class.java) }
     private var draining = false
@@ -38,14 +40,17 @@ class InstallService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         latest = startId
         if (intent?.action == CANCEL) installs.cancel(intent.getLongExtra(ID, -1))
+        if (intent?.action == PAUSE_TEXT) textModels.pause()
         if (draining) return START_NOT_STICKY
         try {
             startForeground(NOTICE, notification(null), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } catch (_: IllegalStateException) {
+            textModels.interrupted()
             installs.markInterrupted()
             stopSelf()
             return START_NOT_STICKY
         } catch (_: SecurityException) {
+            textModels.interrupted()
             installs.markInterrupted()
             stopSelf()
             return START_NOT_STICKY
@@ -60,6 +65,9 @@ class InstallService : Service() {
                     val started = latest
                     installs.drain { item ->
                         if (isActive && item.stage != Stage.Ready) notifications.notify(NOTICE, notification(item))
+                    }
+                    textModels.drain { percent ->
+                        if (isActive) notifications.notify(NOTICE, notification(null, percent))
                     }
                 } while (started != latest)
             } finally {
@@ -79,6 +87,7 @@ class InstallService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        textModels.interrupted()
         releaseWakeLock()
         super.onDestroy()
     }
@@ -88,7 +97,7 @@ class InstallService : Service() {
         wakeLock = null
     }
 
-    private fun notification(item: ModelInstall?): Notification {
+    private fun notification(item: ModelInstall?, textPercent: Int? = null): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(this, CHANNEL)
@@ -96,7 +105,12 @@ class InstallService : Service() {
             .setContentTitle(item?.request?.modelName ?: "모델 준비 중")
             .setContentText(item?.progressText(this))
             .setOnlyAlertOnce(true).setOngoing(true).setContentIntent(open)
-        if (item != null) {
+        if (textPercent != null) {
+            val pause = Intent(this, InstallService::class.java).setAction(PAUSE_TEXT)
+            builder.setContentTitle(TextModel.TwoB.label).setContentText("다운로드 · $textPercent%")
+                .setProgress(100, textPercent, false)
+                .addAction(0, "일시 중지", PendingIntent.getService(this, 0, pause, PendingIntent.FLAG_IMMUTABLE))
+        } else if (item != null) {
             val total = item.total ?: 0
             builder.setProgress(100, if (total > 0) (100.0 * item.bytes / total).toInt() else 0, total <= 0)
             if (item.stage != Stage.Registering) {
@@ -112,6 +126,7 @@ class InstallService : Service() {
         const val CHANNEL = "model-installs"
         const val NOTICE = 32
         const val CANCEL = "cancel"
+        const val PAUSE_TEXT = "pause-text"
         const val ID = "install-id"
     }
 }

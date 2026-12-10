@@ -12,6 +12,7 @@ import com.example.pocketmusepp.auth.CivitaiProfile
 import com.example.pocketmusepp.catalog.*
 import com.example.pocketmusepp.ui.MarketScreen
 import com.example.pocketmusepp.download.InstallRequest
+import com.example.pocketmusepp.download.TextModelState
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -34,7 +35,8 @@ class MarketScreenTest {
         val installs = mutableListOf<InstallRequest>()
         compose.setContent {
             MarketScreen(catalog, AuthState.Connected(CivitaiProfile("1", "muse"), true),
-                {}, {}, {}, {}, emptyList(), onInstall = { installs.add(it) }, onCancel = {}, onRetry = {})
+                {}, {}, {}, {}, emptyList(), onInstall = { installs.add(it) }, onCancel = {}, onRetry = {},
+                textModels = TextModelState(), canRemoveText = true, onDownloadText = {}, onPauseText = {}, onRemoveText = {})
         }
         compose.onNodeWithText("테스트 모델").performClick()
         val hqq = compose.onNodeWithContentDescription("HQQ 보정 횟수")
@@ -72,7 +74,8 @@ class MarketScreenTest {
             MarketScreen(catalog, account,
                 onConnect = { account = AuthState.Connected(CivitaiProfile("123", "muse")) },
                 onRetryAuth = {}, onDisconnect = { account = AuthState.Disconnected() }, onBundledDetails = {},
-                installs = emptyList(), onInstall = {}, onCancel = {}, onRetry = {})
+                installs = emptyList(), onInstall = {}, onCancel = {}, onRetry = {},
+                textModels = TextModelState(), canRemoveText = true, onDownloadText = {}, onPauseText = {}, onRemoveText = {})
         }
         compose.onNodeWithText("다시 시도").performClick()
         compose.onNodeWithText("테스트 체크포인트").assertIsDisplayed()

@@ -32,6 +32,8 @@ class PocketMuseTest {
         compose.onNodeWithText("Market").performClick()
         compose.onNodeWithText("Text").performClick()
         compose.onNodeWithText("텍스트 모델").assertIsDisplayed()
+        compose.onNodeWithText("Qwen3.5 2B").assertIsDisplayed()
+        compose.onNodeWithText("다운로드").assertIsEnabled()
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("Chat").performClick()
         compose.onNode(hasSetTextAction() and hasText("보낼 내용")).assertIsDisplayed()

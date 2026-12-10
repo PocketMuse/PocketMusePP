@@ -1,6 +1,6 @@
 # PocketMuse
 
-Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 채팅과 Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 제공하는 앱입니다. 디버그 빌드에서는 설치한 LCM 모델로 채팅 안에서 그림을 만들고 수정할 수 있습니다.
+Android 10 이상 arm64 기기에서 내장 Qwen3.5 0.8B 또는 선택 설치한 2B로 오프라인 채팅을 할 수 있습니다. Civitai SD 1.5 모델 탐색·다운로드·HQQ 변환을 지원하며, 디버그 빌드에서는 설치한 LCM 모델로 채팅 안에서 그림을 만들고 수정할 수 있습니다.
 
 ## 빌드
 
@@ -20,7 +20,25 @@ Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 
 
 ## 대화와 모델
 
-첫 메시지를 보내면 앱이 내장 모델을 내부 저장소에 준비합니다. 답변은 Rust/MNN 워커가 생성하고 Compose 화면은 `StateFlow`로 변경을 관찰합니다. 한 번에 한 요청을 실행합니다. 앱이 백그라운드로 가거나 화면이 꺼지면 진행 중인 생성을 중지합니다.
+기본 모델은 APK에 포함된 Qwen3.5 0.8B입니다. 첫 사용 시 앱이 내장 모델을 내부 저장소에 준비합니다. 답변은 Rust/MNN 워커가 생성하고 Compose 화면은 `StateFlow`로 변경을 관찰합니다. 한 번에 한 요청을 실행합니다. 앱이 백그라운드로 가거나 화면이 꺼지면 진행 중인 생성을 중지합니다.
+
+### Qwen3.5 2B 설치와 전환
+
+1. **Market → Text → Qwen3.5 2B → 다운로드**를 누릅니다. Hugging Face의 [고정 MNN 패키지](https://huggingface.co/taobao-mnn/Qwen3.5-2B-MNN/tree/35781816d7b6a9dcb273a6765ac9563401951c3c)에서 약 1.38 GB를 받습니다. 계정이 필요 없으며 첫 추론 시 캐시 공간도 필요합니다.
+2. **Text**와 **Library**에서 진행률을 확인하고 일시 중지하거나 이어받을 수 있습니다. 프로세스가 종료되면 남은 파일을 이어받으세요. 서버가 범위 요청을 지원하지 않으면 해당 파일을 처음부터 받습니다. [필수 파일 7개](app/src/main/java/com/example/pocketmusepp/download/QwenTransfer.kt)의 크기와 SHA-256이 모두 맞아야 설치가 완료됩니다.
+3. **Chat → Qwen**에서 2B를 선택합니다. 선택은 앱 재시작 후에도 유지됩니다. 이전 대화를 이어갈 수 있으며 생성 중 선택을 바꿔도 현재 요청은 전송 당시 모델로 마칩니다. 디버그 Q 실험의 Router와 Handler에도 같은 선택을 적용합니다.
+4. 생성이 끝나면 **Market → Text** 또는 **Library**에서 2B를 삭제할 수 있습니다. 모델 파일과 캐시가 삭제되고 내장 0.8B로 돌아갑니다. 대화 기록과 갤러리는 유지됩니다.
+
+MNN `cda4a6f`의 Windows 하네스에서 2B 패키지 `77cc78a`는 비정상 종료됐습니다. 앱은 Windows와 Galaxy S20+에서 텍스트 응답을 확인한 `3578181`을 사용합니다. 모델 리비전을 변경할 때는 파일 크기와 해시를 함께 갱신하고 실제 추론까지 확인하세요.
+
+실기기 회귀 검증은 `-PisolatedInstallTest`로 빌드한 앱과 계측 APK를 설치한 뒤 [TextModelDeviceTest](app/src/androidTest/java/com/example/pocketmusepp/TextModelDeviceTest.kt)를 사용합니다. 2B가 없는 격리 앱에서 무제한 네트워크로 첫 명령을 실행하고, 설치가 끝난 뒤 두 번째 명령으로 모델 전환과 대화 복원을 확인합니다.
+
+```powershell
+adb shell am instrument -w -e qwenDownload true -e class 'com.example.pocketmusepp.TextModelDeviceTest#downloadPauseAndResume' com.example.pocketmusepp.installcheck.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e qwenSwitch true -e class 'com.example.pocketmusepp.TextModelDeviceTest#switchDuringGenerationAndRestoreHistory' com.example.pocketmusepp.installcheck.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+### 대화 저장과 복원
 
 대화는 `filesDir/conversations/<UUID>/conversation.json`에 저장합니다. 스트리밍 중에는 주기적으로 체크포인트를 기록하고 완료·중지 시 마지막 내용을 저장합니다. 다음 실행에서 끝나지 않은 응답은 중단 상태로 복구합니다. 탭이나 대화를 전환하면 작성 중인 메시지는 해당 대화의 초안으로 유지됩니다. 이미지 입력 경로는 대화 폴더 안의 `attachments/`를 사용합니다. 외부 사진 선택 UI는 제공하지 않습니다.
 
@@ -43,7 +61,7 @@ Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 
 
 ## Market
 
-Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 기기에 포함된 Qwen 모델을 확인할 수 있습니다. Library 탭은 내장 모델과 설치된 이미지 모델, 진행 중이거나 중단된 설치 작업을 보여줍니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
+Market의 Image 탭에서는 계정 없이 Civitai의 공개 SD 1.5 체크포인트를 둘러볼 수 있습니다. 카드에는 미리보기, 모델명, 버전과 파일 크기가 표시됩니다. 아래로 스크롤하거나 **더 불러오기**를 누르면 다음 후보를 조회합니다. Text 탭에서는 Qwen 모델을 관리합니다. Library 탭은 설치된 텍스트·이미지 모델과 진행 중이거나 중단된 설치 작업을 보여줍니다. 모델 목록을 새로 내려받지 않아도 설치 상세를 열 수 있습니다. 카탈로그와 계정 연결에는 인터넷이 필요하며 로컬 채팅은 오프라인에서도 동작합니다.
 
 **Civitai 연결**을 누르면 브라우저에서 인증합니다. 로그인 후 계정 메뉴에서 사용자명을 확인하고 연결을 해제할 수 있습니다. 앱은 모델 다운로드 권한(`ModelsRead`)을 요청하고 Android Keystore 키로 세션을 암호화합니다. Civitai가 갱신 토큰을 발급하면 세션을 갱신하고, 액세스 토큰만 발급하면 만료 시 다시 연결합니다.
 

@@ -99,7 +99,15 @@ class MainActivity : ComponentActivity() {
             PocketMuse(chat) { onBundledDetails ->
                 val account by auth.state.collectAsStateWithLifecycle()
                 val installs by app.installs.items.collectAsStateWithLifecycle()
+                val textModels by app.textModels.state.collectAsStateWithLifecycle()
+                val session by chat.session.state.collectAsStateWithLifecycle()
                 MarketScreen(market, account, { connectCivitai() }, auth::retrySession, auth::disconnect, onBundledDetails,
+                    textModels = textModels, canRemoveText = session.activeId == null,
+                    onDownloadText = {
+                        app.textModels.enqueue()
+                        requestNotifications()
+                    },
+                    onPauseText = app.textModels::pause, onRemoveText = app.textModels::remove,
                     installs = installs,
                     onInstall = { requestInstall(PendingInstall(it)) },
                     onCancel = app.installs::cancel,
@@ -159,6 +167,10 @@ class MainActivity : ComponentActivity() {
 
     private fun startInstall(pending: PendingInstall) {
         if (pending.retryId == null) app.installs.enqueue(pending.request) else app.installs.retry(pending.retryId)
+        requestNotifications()
+    }
+
+    private fun requestNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)

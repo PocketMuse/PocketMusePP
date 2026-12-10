@@ -27,7 +27,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.example.pocketmusepp.R
 import com.example.pocketmusepp.Muted
-import com.example.pocketmusepp.QWEN_LABEL
+import com.example.pocketmusepp.TextModel
+import com.example.pocketmusepp.download.TextModelState
+import com.example.pocketmusepp.download.TextStage
 import com.example.pocketmusepp.SurfaceRaised
 import com.example.pocketmusepp.TextMain
 import com.example.pocketmusepp.auth.AuthOperation
@@ -58,8 +60,16 @@ internal fun MarketScreen(
     onInstall: (InstallRequest) -> Unit,
     onCancel: (Long) -> Unit,
     onRetry: (ModelInstall) -> Unit,
+    textModels: TextModelState,
+    canRemoveText: Boolean,
+    onDownloadText: () -> Unit,
+    onPauseText: () -> Unit,
+    onRemoveText: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val twoB: @Composable () -> Unit = {
+        TextModelRow(textModels, canRemoveText, onDownloadText, onPauseText, onRemoveText)
+    }
     var category by rememberSaveable { mutableStateOf(MarketCategory.Image) }
     val galleryState = rememberLazyGridState()
     val catalog by viewModel.state.collectAsStateWithLifecycle()
@@ -90,11 +100,12 @@ internal fun MarketScreen(
             }
         }
         when (category) {
-            MarketCategory.Text -> Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text("텍스트 모델", style = MaterialTheme.typography.titleMedium)
-                BundledModelRow(onBundledDetails)
+            MarketCategory.Text -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                item { Text("텍스트 모델", style = MaterialTheme.typography.titleMedium) }
+                item { BundledModelRow(onBundledDetails) }
+                item { twoB() }
             }
-            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, onDetails = { detailId = it.id })
+            MarketCategory.Library -> ModelLibrary(installs, onBundledDetails, { detailId = it.id }, textModels.stage, twoB)
             MarketCategory.Image -> {
                 var selected by rememberSaveable { mutableStateOf<Long?>(null) }
                 catalog.models.firstOrNull { it.fileId == selected }?.let { checkpoint ->
@@ -124,20 +135,24 @@ internal fun MarketScreen(
 
 @Composable
 private fun BundledModelRow(onDetails: () -> Unit) {
-    ListItem(headlineContent = { Text(QWEN_LABEL) }, supportingContent = { Text("내장 텍스트 모델") },
+    ListItem(headlineContent = { Text(TextModel.Bundled.label) }, supportingContent = { Text("내장 텍스트 모델") },
         trailingContent = { Text("설치됨") }, modifier = Modifier.clickable(onClick = onDetails))
 }
 
 @Composable
-private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> Unit, onDetails: (ModelInstall) -> Unit) {
+private fun ModelLibrary(installs: List<ModelInstall>, onBundledDetails: () -> Unit, onDetails: (ModelInstall) -> Unit,
+    textStage: TextStage, twoB: @Composable () -> Unit) {
     val (installed, jobs) = installs.partition { it.stage == Stage.Ready }
+    val textJob = textStage !in listOf(TextStage.Checking, TextStage.Missing, TextStage.Ready)
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item { LibraryHeading("기기에 설치된 모델") }
         item { BundledModelRow(onBundledDetails) }
+        if (textStage == TextStage.Ready) item { twoB() }
         items(installed, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
-        if (jobs.isNotEmpty()) {
+        if (jobs.isNotEmpty() || textJob) {
             item { LibraryHeading("설치 작업") }
+            if (textJob) item { twoB() }
             items(jobs, key = { it.id }) { item -> LibraryInstallRow(item) { onDetails(item) } }
         }
     }

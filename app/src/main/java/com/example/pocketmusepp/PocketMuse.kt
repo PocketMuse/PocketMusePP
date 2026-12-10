@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.pocketmusepp.download.TextStage
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,7 +40,6 @@ internal val Muted = Color(0xFFB4B5BD)
 internal val Accent = Color(0xFFB9D3FF)
 internal val Outline = Color(0xFF55565E)
 private enum class Tab { Chat, Gallery, Market }
-internal const val QWEN_LABEL = "Qwen3.5 0.8B"
 
 @Composable
 internal fun PocketMuse(
@@ -48,6 +48,7 @@ internal fun PocketMuse(
 ) {
     val state by model.session.state.collectAsStateWithLifecycle()
     val selected by model.selected.collectAsStateWithLifecycle()
+    val textModels by model.textModels.state.collectAsStateWithLifecycle()
     val gallery by model.gallery.collectAsStateWithLifecycle()
     var viewing by rememberSaveable { mutableStateOf<String?>(null) }
     val chat = state.chats.firstOrNull { it.id == selected }
@@ -96,9 +97,10 @@ internal fun PocketMuse(
                         when (tab) {
                             Tab.Chat -> {
                                 val draft by model.draft.collectAsStateWithLifecycle()
-                                ChatPane(chat, state, draft, model::editDraft, onSend = model::send,
+                                val readyState = if (textModels.stage == TextStage.Checking) state.copy(ready = false) else state
+                                ChatPane(chat, readyState, draft, model::editDraft, onSend = model::send,
                                     onStop = model.session::stop, onModel = { details = true },
-                                    gallery = gallery, onImage = { viewing = it }) {
+                                    gallery = gallery, onImage = { viewing = it }, model = textModels.selected) {
                                     if (BuildConfig.DEBUG) ImageModelPicker(model) { tab = Tab.Market }
                                 }
                             }
@@ -120,38 +122,37 @@ internal fun PocketMuse(
             model.deleteImage(id) { scope.launch { snack.showSnackbar("이미지를 삭제할 수 없어요.") } }
         }
         if (details && tab == Tab.Chat) {
-            ChatModelPicker(onDismiss = { details = false })
-        } else if (details) AlertDialog(onDismissRequest = { details = false }, title = { Text(QWEN_LABEL) },
+            ChatModelPicker(textModels.selected, textModels.installed, model.textModels::select) { details = false }
+        } else if (details) AlertDialog(onDismissRequest = { details = false }, title = { Text(TextModel.Bundled.label) },
             text = { Text("앱에 포함된 로컬 모델이에요. 대화는 이 기기에서 처리됩니다.") },
             confirmButton = { TextButton(onClick = { details = false }) { Text("확인") } })
     }
 }
 
 @Composable
-private fun ChatModelPicker(onDismiss: () -> Unit) {
+internal fun ChatModelPicker(selected: TextModel, installed: Boolean, onSelect: (TextModel) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
         text = {
             Column(Modifier.selectableGroup()) {
-                // Qwen remains the only text model.
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SurfaceRaised)
-                        .selectable(selected = true, role = Role.RadioButton, onClick = onDismiss)
+                for (option in TextModel.entries) {
+                    if (option == TextModel.TwoB && !installed) continue
+                    val chosen = selected == option
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (chosen) SurfaceRaised else Color.Transparent)
+                        .selectable(chosen, role = Role.RadioButton, onClick = { onSelect(option); onDismiss() })
                         .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(QWEN_LABEL, Modifier.weight(1f, fill = false), color = TextMain,
-                            fontWeight = FontWeight.Medium)
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(option.label, Modifier.weight(1f), color = TextMain, fontWeight = FontWeight.Medium)
+                        if (option == TextModel.Bundled) Text("default", Modifier.background(Bubble, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp), color = Accent, style = MaterialTheme.typography.labelSmall)
                         Spacer(Modifier.width(8.dp))
-                        Text("default", Modifier.background(Bubble, RoundedCornerShape(3.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp), color = Accent,
-                            style = MaterialTheme.typography.labelSmall)
+                        RadioButton(selected = chosen, onClick = null)
                     }
-                    Spacer(Modifier.width(8.dp))
-                    RadioButton(selected = true, onClick = null)
                 }
+                Text(if (installed) "선택한 모델은 다음 메시지부터 사용해요." else "Market → Text에서 2B를 설치할 수 있어요.",
+                    Modifier.padding(top = 12.dp), color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },

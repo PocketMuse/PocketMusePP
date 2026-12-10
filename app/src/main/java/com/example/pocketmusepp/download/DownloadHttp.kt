@@ -20,12 +20,14 @@ internal class DownloadHttp(client: OkHttpClient) {
         url: HttpUrl,
         token: String? = null,
         timeoutSeconds: Long = 0,
+        rangeStart: Long = 0,
         consume: suspend (Response) -> T
     ): T {
         var destination = url
         var bearer = token
         repeat(MAX_REDIRECTS + 1) { hop ->
             val request = Request.Builder().url(destination).header("Accept-Encoding", "identity")
+            if (rangeStart > 0) request.header("Range", "bytes=$rangeStart-")
             if (bearer != null && destination.isCivitaiOrigin()) {
                 request.header("Authorization", "Bearer $bearer")
             }

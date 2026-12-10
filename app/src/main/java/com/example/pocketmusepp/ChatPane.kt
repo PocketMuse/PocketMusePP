@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.sp
 internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, onDraftChange: (String) -> Unit,
     onSend: (String) -> Boolean,
     onStop: () -> Unit, onModel: () -> Unit, gallery: GalleryState? = null,
-    onImage: (String) -> Unit = {}, imageControls: @Composable RowScope.() -> Unit = {}) {
+    onImage: (String) -> Unit = {}, model: TextModel = TextModel.Bundled,
+    imageControls: @Composable RowScope.() -> Unit = {}) {
     val busy = state.activeId != null
     val ownsReply = busy && chat?.id == state.activeId
     val canCompose = state.ready && !busy && chat?.id !in state.deleting
@@ -55,7 +56,7 @@ internal fun ChatPane(chat: Conversation?, state: SessionState, draft: String, o
                     .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SymbolView(Symbol.Chat)
                     Spacer(Modifier.width(6.dp))
-                    Text("Qwen", fontSize = 14.sp)
+                    Text(if (model == TextModel.TwoB) "Qwen 2B" else "Qwen", fontSize = 14.sp)
                     SymbolView(Symbol.Chevron, Muted)
                 }
                 imageControls()
