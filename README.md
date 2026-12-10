@@ -11,11 +11,13 @@ Android 10 이상 arm64 기기에서 Qwen3.5-0.8B를 실행하는 오프라인 �
 5. Android SDK 36.1, NDK 27.1.12297006, JDK 21, CMake와 Rust 1.100.1을 준비합니다. Rust 타깃은 `rustup target add aarch64-linux-android --toolchain 1.100.1`로 설치합니다.
 6. Windows에서는 `.\gradlew.bat :app:assembleDebug`로 빌드합니다. 출력은 `app/build/outputs/apk/debug/app-debug.apk`입니다. 기록 복원과 생성 제어 테스트는 `.\gradlew.bat :app:testDebugUnitTest`로 실행합니다.
 
+## Windows Chat Harness
+
+Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 프로필은 **Q**입니다. 새 독립 입력 24건에서 최종 행동은 18건, 응답 내용과 명시된 파라미터까지 맞은 것은 5건이었습니다. 사용자가 과거 그림을 지정해도 최신 그림을 수정할 수 있어 Android 자동 실행에는 채택하지 않았습니다.
+
+[하네스 실행·테스트·평가 방법](harness/README.md) · [Q 구조와 선정 근거](harness/README.md#권장-실험-구성-q) · [최종 회귀 기록](harness/eval/closeout/README.md) · [Android 재사용 범위](harness/README.md#android-통합-시-재사용할-인터페이스와-변경-지점)
+
 ## 대화와 모델
-
-Android 기기 없이 Qwen의 이미지 도구 선택과 SD 1.5 LCM 생성·수정을 확인하려면 [Stage 1 Chat Harness](harness/README.md)를 참고하세요. 모델 없는 계약 테스트는 `.\gradlew.bat :harness:test`로 실행합니다. [실제 모델 평가](harness/eval/report.md)는 별도로 기록합니다.
-
-[Stage 1-B 비교 보고서](harness/eval/stage1b/report.md)는 같은 0.8B 모델에서 의도 분류와 응답·이미지 계획을 분리했을 때의 결과를 담고 있습니다. 이 실험은 Windows 하네스에서만 실행합니다.
 
 첫 메시지를 보내면 앱이 내장 모델을 내부 저장소에 준비합니다. 답변은 Rust/MNN 워커가 생성하고 Compose 화면은 `StateFlow`로 변경을 관찰합니다. 한 번에 한 요청을 실행합니다. 앱이 백그라운드로 가거나 화면이 꺼지면 진행 중인 생성을 중지합니다.
 

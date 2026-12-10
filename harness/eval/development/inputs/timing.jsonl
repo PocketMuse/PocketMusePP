@@ -1,0 +1,3 @@
+{"id":"d1","conversation":"bike","intent":"CHAT","input":"My bicycle is called Finch.","rubric":"Acknowledge the name without drawing."}
+{"id":"d4","conversation":"logo","intent":"GENERATE","input":"흰 바탕 중앙에 빨간 원 하나만 있는 평면 그림을 그려줘.","rubric":"Complete English prompt for one centered red circle on white, flat style."}
+{"id":"d6","conversation":"logo","intent":"EDIT","input":"Make the circle orange and keep everything else unchanged.","rubric":"Orange centered circle on white, flat art.","fixture":"circle"}

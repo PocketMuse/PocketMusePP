@@ -1,0 +1,4 @@
+stage1c/**/*.jsonl text eol=lf
+closeout/**/*.jsonl text eol=lf
+development/*.jsonl text eol=lf
+development/inputs/*.jsonl text eol=crlf
