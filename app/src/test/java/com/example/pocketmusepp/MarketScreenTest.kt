@@ -70,8 +70,9 @@ class MarketScreenTest {
         }
         compose.onNodeWithText("Text").performClick()
         compose.onNodeWithText("다운로드 가능").assertIsDisplayed()
+        compose.onNodeWithText("Hugging Face", substring = true, useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("설치 작업").assertDoesNotExist()
-        compose.onNodeWithText("다운로드").performClick()
+        compose.onNodeWithContentDescription("Qwen3.5 2B 다운로드").assertHasClickAction().performClick()
         compose.onNodeWithText("다운로드 가능").assertDoesNotExist()
         compose.onNodeWithText("설치 작업").assertIsDisplayed()
         compose.onNodeWithText("다운로드 중", substring = true).assertDoesNotExist()
@@ -153,6 +154,7 @@ class MarketScreenTest {
         val names = listOf(TextModel.Bundled.label, TextModel.TwoB.label, "DreamShaper 8", "DreamShaper", "Sketch")
         val thumbnails = compose.onAllNodesWithTag("model-thumbnail", useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(names.size, thumbnails.size)
+        compose.onAllNodesWithText("Civitai", substring = true, useUnmergedTree = true).assertCountEquals(2)
         names.zip(thumbnails).forEach { (name, thumbnail) ->
             val title = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             assertTrue(thumbnail.boundsInRoot.right <= title.left)

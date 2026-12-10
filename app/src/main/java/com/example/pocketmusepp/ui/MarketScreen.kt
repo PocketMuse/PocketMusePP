@@ -230,7 +230,7 @@ private fun LibraryHeading(title: String, icon: @Composable () -> Unit) {
 private fun LibraryInstallRow(item: ModelInstall, thumbnail: String?, onDetails: () -> Unit) {
     val context = LocalContext.current
     ListItem(headlineContent = { Text(item.request.modelName) },
-        supportingContent = { Text("${item.request.versionName} · ${item.progressText(context)}") },
+        supportingContent = { SourceDescription(ModelSource.Civitai, "${item.request.versionName} · ${item.progressText(context)}") },
         leadingContent = { ModelArtwork(thumbnail, modelThumbnailModifier) },
         trailingContent = { InstallBadge(item) },
         modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onDetails))

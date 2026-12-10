@@ -70,17 +70,14 @@ internal fun CheckpointCard(model: CatalogCheckpoint, install: ModelInstall?, se
             0f to Color.Transparent, .32f to Color.Transparent, .70f to Color.Black.copy(alpha = .55f),
             1f to Color.Black.copy(alpha = .92f)
         )))
-        Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f).padding(end = 4.dp, bottom = 4.dp)) {
-                Text(model.modelName, color = Color.White, fontFamily = FontFamily.Serif,
-                    fontSize = 21.sp, lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(4.dp))
-                val size = Formatter.formatShortFileSize(context, (model.sizeKB * 1024).toLong())
-                Text("${model.versionName} · SD 1.5 · $size", color = Color.White.copy(alpha = .86f),
-                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            InstallBadge(install)
+        Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { InstallBadge(install) }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 12.dp, end = 8.dp, bottom = 8.dp)) {
+            Text(model.modelName, color = Color.White, fontFamily = FontFamily.Serif,
+                fontSize = 19.sp, lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            val size = Formatter.formatShortFileSize(context, (model.sizeKB * 1024).toLong())
+            SourceDescription(ModelSource.Civitai, "${model.versionName} · SD 1.5 · $size",
+                style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .86f), maxLines = 2)
         }
     }
 }

@@ -13,8 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.example.pocketmusepp.Accent
-import com.example.pocketmusepp.Ink
 import com.example.pocketmusepp.TextModel
 import com.example.pocketmusepp.download.TextModelState
 import com.example.pocketmusepp.download.TextStage
@@ -29,7 +27,7 @@ internal fun TextModelRow(state: TextModelState, canRemove: Boolean, download: (
     val size = Formatter.formatShortFileSize(context, qwenBytes)
     val subtitle = when (stage) {
         TextStage.Checking -> "확인 중"
-        TextStage.Missing -> "Hugging Face · $size"
+        TextStage.Missing -> size
         TextStage.Queued -> "대기 중"
         TextStage.Downloading, TextStage.Paused, TextStage.Pausing ->
             if (stage == TextStage.Downloading && state.bytes == qwenBytes) "파일 검증 중"
@@ -42,16 +40,20 @@ internal fun TextModelRow(state: TextModelState, canRemove: Boolean, download: (
         modifier = Modifier.clip(RoundedCornerShape(12.dp)),
         headlineContent = { Text(TextModel.TwoB.label) },
         leadingContent = { QwenThumbnail() },
-        supportingContent = { Text(subtitle) },
+        supportingContent = {
+            if (stage == TextStage.Missing || stage == TextStage.Ready) SourceDescription(ModelSource.HuggingFace, subtitle)
+            else Text(subtitle)
+        },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.installed || stage == TextStage.Paused || stage == TextStage.Failed) {
                     TextButton(enabled = canRemove, onClick = { confirm = true }) { Text("삭제", maxLines = 1) }
                 }
                 when (stage) {
-                    TextStage.Missing -> Button(onClick = download, contentPadding = PaddingValues(horizontal = 16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Ink)) {
-                        Text("다운로드", maxLines = 1)
+                    TextStage.Missing -> IconButton(onClick = download, modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "${TextModel.TwoB.label} 다운로드"
+                    }) {
+                        InstallBadge(null)
                     }
                     TextStage.Queued, TextStage.Downloading, TextStage.Pausing, TextStage.Paused -> {
                         val paused = stage == TextStage.Paused

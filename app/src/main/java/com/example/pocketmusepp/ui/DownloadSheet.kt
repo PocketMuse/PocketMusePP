@@ -49,7 +49,8 @@ internal fun ModelHeading(name: String, version: String, thumbnail: String?, onC
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(name, fontFamily = FontFamily.Serif, fontSize = 23.sp, lineHeight = 25.sp,
                 maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-            Text("Stable Diffusion 1.5 · $version", style = MaterialTheme.typography.bodySmall, color = Muted)
+            SourceDescription(ModelSource.Civitai, "Stable Diffusion 1.5 · $version",
+                style = MaterialTheme.typography.bodySmall, color = Muted)
         }
         SymbolButton(Symbol.Close, "닫기", onClose, foreground = Muted)
     }

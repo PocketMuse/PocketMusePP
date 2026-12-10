@@ -1,5 +1,8 @@
 Qwen icon adapted from https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/qwen-color.svg
 
+Hugging Face and Civitai logos from @lobehub/icons-static-png 2.13.0 (light/huggingface-color.png and light/civitai-color.png).
+https://www.npmjs.com/package/@lobehub/icons-static-png/v/2.13.0
+
 MIT License
 
 Copyright (c) 2023 LobeHub

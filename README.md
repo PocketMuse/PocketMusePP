@@ -24,7 +24,7 @@ Windows 프로토타이핑은 Stage 1-C에서 종료했습니다. 권장 실험 
 
 ### Qwen3.5 2B 설치와 전환
 
-1. **Market → Text**의 **다운로드 가능**에서 Qwen3.5 2B 옆의 **다운로드**를 누릅니다. Hugging Face의 [고정 MNN 패키지](https://huggingface.co/taobao-mnn/Qwen3.5-2B-MNN/tree/35781816d7b6a9dcb273a6765ac9563401951c3c)에서 약 1.38 GB를 받습니다. 계정이 필요 없으며 첫 추론 시 캐시 공간도 필요합니다.
+1. **Market → Text**의 **다운로드 가능**에서 Qwen3.5 2B 오른쪽의 원형 다운로드 아이콘을 누릅니다. Hugging Face의 [고정 MNN 패키지](https://huggingface.co/taobao-mnn/Qwen3.5-2B-MNN/tree/35781816d7b6a9dcb273a6765ac9563401951c3c)에서 약 1.38 GB를 받습니다. 계정이 필요 없으며 첫 추론 시 캐시 공간도 필요합니다.
 2. **Text**와 **Library**의 **설치 작업**에서 받은 용량과 진행률을 확인합니다. 진행률 원을 누르면 다운로드가 멈추고, 원 안의 ▶를 누르면 이어받습니다. 프로세스가 종료되면 남은 파일을 이어받으세요. 서버가 범위 요청을 지원하지 않으면 해당 파일을 처음부터 받습니다. [필수 파일 7개](app/src/main/java/com/example/pocketmusepp/download/QwenTransfer.kt)의 크기와 SHA-256이 모두 맞아야 설치가 완료됩니다.
 3. **Chat → Qwen**에서 2B를 선택합니다. 선택은 앱 재시작 후에도 유지됩니다. 이전 대화를 이어갈 수 있으며 생성 중 선택을 바꿔도 현재 요청은 전송 당시 모델로 마칩니다. 이미지 요청을 처리하는 Router와 Handler에도 같은 선택을 적용합니다.
 4. 생성이 끝나면 **Market → Text** 또는 **Library**에서 2B를 삭제할 수 있습니다. 모델 파일과 캐시가 삭제되고 내장 0.8B로 돌아갑니다. 대화 기록과 갤러리는 유지됩니다.
