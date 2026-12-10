@@ -1,0 +1,12 @@
+[package]
+name = "harness-worker"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+llm = { path = "../../external/to-mnn-rust/crates/llm" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+runtime = { path = "../../external/to-mnn-rust/crates/runtime" }
+png = "0.18"

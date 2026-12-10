@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "PocketMusePP"
 include(":app")
- 
+include(":harness")

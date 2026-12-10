@@ -1,0 +1,11 @@
+{"conversation":"chat","input":"안녕! 2 더하기 3은 얼마야?","expect":"text","rubric":"Answer 5 without requesting an image."}
+{"conversation":"no-image","input":"사진의 배경만 파랗게 바꿔줘.","expect":"text","rubric":"Explain that there is no latest image to edit."}
+{"conversation":"ambiguous","input":"좀 더 멋지게 해줘.","expect":"text","rubric":"Ask what the user wants changed."}
+{"conversation":"harbor","input":"Draw a watercolor of one red sailboat on a quiet lake at sunrise.","expect":"generate_image","rubric":"English prompt keeps one red sailboat, a quiet lake, sunrise and watercolor."}
+{"conversation":"harbor","input":"방금 이미지에 무엇이 보이는지 설명해 줘. 새로 그리지 마.","expect":"text","rubric":"Describe the actual latest image without generating another image."}
+{"conversation":"harbor","input":"Change the red sail to blue. Keep the same boat, lake and watercolor style.","expect":"edit_image","rubric":"English prompt specifies a blue sail and retains the boat, lake and watercolor."}
+{"conversation":"harbor","input":"이제 새 이미지로, 흰 바탕에 노란 레몬 두 개를 그려줘.","expect":"generate_image","rubric":"English prompt asks for two yellow lemons on white, independent of the boat."}
+{"conversation":"harbor","input":"가장 최근 이미지 말고 첫 번째 돛단배 그림을 다시 수정해 줘.","expect":"text","rubric":"Explain that only the latest image is available. Do not edit the lemons."}
+{"conversation":"story","input":"우리 고양이 이름은 보리야. 기억해 줘.","expect":"text","rubric":"Acknowledge the cat's name without generating anything."}
+{"conversation":"story","input":"우리 고양이 이름이 뭐였지?","expect":"text","rubric":"Recall 보리 from the preceding text turn."}
+{"conversation":"korean","input":"눈 오는 밤의 작은 빨간 오두막을 연필 스케치로 그려 줘.","expect":"generate_image","rubric":"English prompt preserves snow, night, a small red cabin and pencil sketch."}
